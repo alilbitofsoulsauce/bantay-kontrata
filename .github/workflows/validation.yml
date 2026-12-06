@@ -36,7 +36,8 @@ jobs:
           package-manager-cache: false
       - run: node --version
       - name: Install locked wheels
-        run: python -I -m pip --isolated --disable-pip-version-check install --no-compile --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-validation.lock
+        run: >-
+          python -I -m pip --isolated --disable-pip-version-check install --no-compile --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-validation.lock
       - run: python -I -m pip --isolated --disable-pip-version-check check
       - run: python tools/validate_project.py test
 
@@ -53,7 +54,8 @@ jobs:
           python-version: "3.12.16"
           architecture: x64
       - name: Install locked wheels
-        run: python -I -m pip --isolated --disable-pip-version-check install --no-compile --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-validation.lock
+        run: >-
+          python -I -m pip --isolated --disable-pip-version-check install --no-compile --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-validation.lock
       - run: python tools/validate_project.py rebuild
 
   evidence-cli:
