@@ -6,13 +6,20 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import tempfile
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from evidence_cases import load_evidence_cases
 from integration import OFFICIAL_EVIDENCE, build_integrated_data
+from release_bundle import (
+    CASE_INDEX_NAME, CASE_INDEX_SCHEMA, MODEL_INPUT_NAME, activate_release, case_fingerprints,
+    copy_release_data, install_release, json_bytes, model_inputs,
+)
 from screen import ROOT, evaluate, local_diffi, path_adjustment, run_screen, scenario_amount
+from tender_model_policy import build_tender_model_comparison
 from tender_screen import evaluate_tenders, run_tender_screen, tender_window_scenario
 from xai_engine import (
     build_procurement_intelligence,
@@ -218,10 +225,11 @@ def model_view(
 
 def _dpwh_model_view(dpwh: dict[str, Any], dpwh_metrics: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Build enriched DPWH project list and DPWH model metadata for the dashboard."""
-    x_eval = dpwh["views"]["Evaluation"]
+    all_rows = dpwh.get("all_rows", dpwh["eval"])
+    x_all = dpwh["views"].get("All", dpwh["views"]["Evaluation"])
     id_to_vec = {
-        str(dpwh["eval"].iloc[i]["dpwh_contract_id"]): [round(float(v), 5) for v in x_eval[i]]
-        for i in range(len(dpwh["eval"]))
+        str(all_rows.iloc[i]["dpwh_contract_id"]): [round(float(v), 5) for v in x_all[i]]
+        for i in range(len(all_rows))
     }
     project_records: list[dict[str, Any]] = []
     for rec in dpwh["records"]:
@@ -233,7 +241,10 @@ def _dpwh_model_view(dpwh: dict[str, Any], dpwh_metrics: dict[str, Any]) -> tupl
         item.pop("statutory_checks", None)
         project_records.append(item)
 
-    recourse_summary = _summarize_recourse_metrics(project_records)
+    evaluation_ids = set(dpwh["eval"]["dpwh_contract_id"].astype(str))
+    recourse_summary = _summarize_recourse_metrics([
+        row for row in project_records if str(row["dpwh_contract_id"]) in evaluation_ids
+    ])
     cutoff = float(dpwh["cutoffs"]["Isolation Forest"])
     path_c = float(path_adjustment(int(dpwh["forest"].max_samples_)))
     dpwh_periods: list[dict[str, Any]] = []
@@ -267,6 +278,18 @@ def _dpwh_model_view(dpwh: dict[str, Any], dpwh_metrics: dict[str, Any]) -> tupl
         "metrics": {**dpwh_metrics, "counterfactual_recourse": recourse_summary},
     }
     return project_records, dpwh_meta
+
+
+def snapshot_tender_policy(tender_result: dict[str, Any]) -> dict[str, Any]:
+    """Bind the offline comparator to this snapshot without changing live-model rollback identity."""
+    comparison = build_tender_model_comparison(tender_result)
+    return {
+        **comparison,
+        "source_sha256": {
+            name: sha256((ROOT / name).read_bytes()).hexdigest()
+            for name in ("peer_tail.py", "tender_model_policy.py")
+        },
+    }
 
 
 def dashboard_data(analysis: dict[str, Any], data_dir: Path) -> dict[str, Any]:
@@ -310,6 +333,9 @@ def dashboard_data(analysis: dict[str, Any], data_dir: Path) -> dict[str, Any]:
         "coverage": stats["coverage"],
         "projects": project_records,
         "barangays": boundaries,
+        "tender_model_comparison": snapshot_tender_policy(analysis["tender"]),
+        "evidence_cases": load_evidence_cases(data_dir),
+        "model_inputs": model_inputs(data_dir, ROOT),
     }
 
 
@@ -320,11 +346,14 @@ def export_ranked(rows: pd.DataFrame, fields: list[str], key: str, path: Path) -
     guarded_csv(ranked, path)
 
 
-def publish(analysis: dict[str, Any], output: Path, data_dir: Path = ROOT / "data") -> Path:
+def publish(
+    analysis: dict[str, Any], output: Path, data_dir: Path = ROOT / "data", *,
+    dataset: dict[str, Any] | None = None,
+) -> Path:
     """Render Bantay_Kontrata_Dashboard.html, ranked CSV tables, crosswalks, and validation.json."""
     template = (ROOT / "dashboard_template.html").read_text(encoding="utf-8")
     workflow = (ROOT / "review_workflow.js").read_text(encoding="utf-8")
-    data = dashboard_data(analysis, data_dir)
+    data = dict(dataset) if dataset is not None else dashboard_data(analysis, data_dir)
     snapshot_bytes = json.dumps(
         data, ensure_ascii=True, allow_nan=False, separators=(",", ":"), sort_keys=True,
     ).encode("utf-8")
@@ -358,12 +387,52 @@ def publish(analysis: dict[str, Any], output: Path, data_dir: Path = ROOT / "dat
     return dashboard
 
 
+def publish_release(data_dir: Path, release_root: Path, *, activate: bool = False) -> tuple[str, Path]:
+    """Compile and verify a whole edition on staged inputs; activate only if requested."""
+    release_root.mkdir(parents=True, exist_ok=True)
+    # Use a same-filesystem temporary directory for the final atomic rename.
+    with tempfile.TemporaryDirectory(prefix=".stage-", dir=release_root) as work:
+        stage = Path(work) / "packet"
+        staged_data = stage / "data"
+        staged_data.mkdir(parents=True)
+        copy_release_data(data_dir, staged_data)
+        analysis = analyze(staged_data)
+        dataset = dashboard_data(analysis, staged_data)
+        verified_inputs = json_bytes(dataset["model_inputs"])
+        (stage / MODEL_INPUT_NAME).write_bytes(verified_inputs)
+        (stage / CASE_INDEX_NAME).write_bytes(json_bytes({
+            "schema": CASE_INDEX_SCHEMA, "cases": case_fingerprints(dataset),
+        }))
+        publish(analysis, stage / "dashboard", staged_data, dataset=dataset)
+        report = json.loads((stage / "dashboard" / "validation.json").read_text(encoding="utf-8"))
+        release_id, destination = install_release(
+            stage, release_root, report["snapshot_id"], sha256(verified_inputs).hexdigest(),
+        )
+    if activate:
+        activate_release(release_root, release_id)
+    return release_id, destination
+
+
 def main() -> None:
     """CLI entrypoint to rebuild all dashboard and review artifacts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "data")
     parser.add_argument("--output", type=Path, default=ROOT / "review")
+    parser.add_argument("--release-root", type=Path, help="Install a verified, immutable edition here")
+    activation = parser.add_mutually_exclusive_group()
+    activation.add_argument("--activate", action="store_true", help="Activate the newly verified edition")
+    activation.add_argument("--activate-existing", metavar="ID", help="Activate a previous verified edition")
     args = parser.parse_args()
+    if (args.activate or args.activate_existing) and args.release_root is None:
+        parser.error("--activate and --activate-existing require --release-root")
+    if args.activate_existing:
+        activate_release(args.release_root, args.activate_existing)
+        print(f"Activated {args.activate_existing}; restart the app to change editions.")
+        return
+    if args.release_root is not None:
+        release_id, destination = publish_release(args.data, args.release_root, activate=args.activate)
+        print(f"{release_id} {destination}")
+        return
     analysis = analyze(args.data)
     print(publish(analysis, args.output, args.data))
     for label, model_name in [("awards", "award"), ("tenders", "tender"), ("DPWH projects", "dpwh")]:

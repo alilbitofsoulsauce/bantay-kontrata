@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "kind": "unscored_preclose_examples",
+  "source_system": "modern",
+  "source_channel": "open_opportunities",
+  "public_listing_url": "https://philgeps.gov.ph/Indexes/index",
+  "observed_at_minute_pht": "2026-12-06T20:56+08:00",
+  "buyer_display": "CITY OF TAGUM DAVAO DEL NORTE",
+  "scope": "Two individually checked rows from Open Opportunities and their detail pages. Not a complete roster or eligible evaluation cohort.",
+  "score_eligible": false,
+  "holdout_eligible": false,
+  "records": [
+    {
+      "reference": "187997",
+      "source_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/187997",
+      "status_as_displayed": "Published",
+      "publication_as_displayed": "06-Dec-2026 12:00 AM",
+      "observed_portal_close_pht": "2026-12-14T17:00+08:00"
+    },
+    {
+      "reference": "188142",
+      "source_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/188142",
+      "status_as_displayed": "Published",
+      "publication_as_displayed": "06-Dec-2026 12:00 AM",
+      "observed_portal_close_pht": "2026-12-09T08:30+08:00"
+    }
+  ],
+  "limitations": [
+    "First observed by this project before their displayed closing time, not necessarily the instant of original publication.",
+    "Future check can record a new observation and link any explicit amendment without overwriting this one.",
+    "Only observed portal closing timestamps are recorded; do not interpret them as verified submission deadlines, outcomes, or evidence of enforcement.",
+    "No contacts, attachments, or scoring outcomes were collected."
+  ]
+}

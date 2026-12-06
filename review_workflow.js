@@ -9,6 +9,11 @@ const reviewSchema = "bantay-kontrata-tagum-reviews-v1";
 const reviewStorageKey = reviewSchema + ":" + data.snapshot_id;
 const reviewTokenStorageKey = "bantay-kontrata-review-token";
 const serverReviewMode = document.documentElement.dataset.reviewStore === "server";
+const publicReviewDemo = document.documentElement.dataset.reviewMode === "demo";
+let reviewAuthGeneration = 0;
+function reviewHeaders() {
+  return reviewAuthToken ? {"X-Review-Token":reviewAuthToken} : {};
+}
 const reviewDate = new Intl.DateTimeFormat("en-PH",{
   dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Manila"
 });
@@ -45,7 +50,17 @@ function loadStoredReviewToken() {
 }
 
 function saveStoredReviewToken(token) {
+  reviewAuthGeneration++;
   reviewAuthToken = String(token || "").trim();
+  reviewRevision = null;
+  reviewLog = new Map();
+  reviewDrafts.clear();
+  window.removeEventListener("beforeunload",warnAboutReviewDrafts);
+  reviewSaveMessages.clear();
+  reviewConnection = "connecting";
+  id("reviewHistoryBody")?.replaceChildren();
+  for (const detail of document.querySelectorAll(".prior-case-history")) detail.replaceChildren();
+  updateReviewViews();
   try {
     if (reviewAuthToken) window.sessionStorage.setItem(reviewTokenStorageKey,reviewAuthToken);
     else window.sessionStorage.removeItem(reviewTokenStorageKey);
@@ -165,26 +180,33 @@ function revealReviewTokenBox(promptMessage = "") {
 
 async function requestServerReviews(update) {
   let response, payload;
-  try {
+  const authGeneration = reviewAuthGeneration;  try {
     if (update) {
-      const headers = {"Content-Type":"application/json"};
-      if (reviewAuthToken) headers["X-Review-Token"] = reviewAuthToken;
+      const headers = {...reviewHeaders(),"Content-Type":"application/json"};
       response = await fetch("/api/reviews",{
         method:"PUT",headers,body:JSON.stringify(update)
       });
     } else {
-      response = await fetch("/api/reviews?snapshot_id=" + encodeURIComponent(data.snapshot_id),{cache:"no-store"});
+      response = await fetch("/api/reviews?snapshot_id=" + encodeURIComponent(data.snapshot_id),{cache:"no-store",headers:reviewHeaders()});
     }
     payload = await response.json();
   } catch {
-    showReviewDatabaseUnavailable();
+    if (authGeneration === reviewAuthGeneration) showReviewDatabaseUnavailable();
     throw new Error("Could not reach the app’s reviews database. Try again.");
   }
+  if (authGeneration !== reviewAuthGeneration) throw new Error("Review credentials changed. Refresh before continuing.");
   if (!response.ok) {
-    if (update && (response.status === 401 || response.status === 403) && /token|auth/i.test(String(payload?.error || ""))) {
-      revealReviewTokenBox("Team review token required to save changes. Enter the access token in Saved reviews.");
+    if (response.status === 401) {
+      reviewRevision = null;
+      reviewLog = new Map();
+      reviewConnection = "locked";
+      id("reviewHistoryBody")?.replaceChildren();
+      for (const detail of document.querySelectorAll(".prior-case-history")) detail.replaceChildren();
+      revealReviewTokenBox("Enter the team access token in Saved reviews to read or edit reviews.");
+      updateReviewViews();
+    } else if (!update || response.status >= 500 || reviewRevision === null) {
+      showReviewDatabaseUnavailable();
     }
-    if (!update || response.status >= 500 || reviewRevision === null) showReviewDatabaseUnavailable();
     const error = new Error(typeof payload?.error === "string" ? payload.error : "The reviews database rejected the request.");
     error.status = response.status;
     throw error;
@@ -256,10 +278,17 @@ function setReviewDraft(key,draft) {
   }
 }
 
+function hasCaseReview(kind,d) {
+  return (kind !== "dpwh" || isDpwhReviewEnabled()) && reviewRecords.has(reviewKey(kind,d));
+}
+
 function drawCaseReview(container,kind,d) {
-  if (kind === "dpwh" && !isDpwhReviewEnabled()) return;
+  if (!hasCaseReview(kind,d)) return;
   const key = reviewKey(kind,d);
-  if (!reviewRecords.has(key)) return;
+  if (publicReviewDemo) {
+    container.append(node("p","Team reviews are disabled in this public demo.","small"));
+    return;
+  }
   const draft = reviewDrafts.get(key);
   let original = draft ? draft.original : loadReviews().get(key);
   const entered = draft?.fields ?? reviewFields(original);
@@ -332,6 +361,7 @@ function drawCaseReview(container,kind,d) {
   footer.append(pending,connection,actions,feedback);
   form.append(footer);
   panel.append(summary,form);
+  if (serverReviewMode) addPriorCaseHistory(panel,key);
   container.append(panel);
 
   const fieldNames = Object.keys(entered);
@@ -583,9 +613,11 @@ function renderSavedReviews() {
   const connectionMessages = {
     connecting:"Connecting to the app’s reviews database…",
     connected:"Reviews for this snapshot are saved in the app database.",
-    unavailable:"The app’s reviews database is unavailable. Previously loaded reviews may be out of date."
+    unavailable:"The app’s reviews database is unavailable. Previously loaded reviews may be out of date.",
+    locked:"Team reviews are private. Enter the team access token to unlock them."
   };
-  id("reviewStorage").textContent = serverReviewMode ? connectionMessages[reviewConnection] : reviewStore ?
+  id("reviewStorage").textContent = publicReviewDemo ? "Public demo. No team reviews are stored or shared." :
+    serverReviewMode ? connectionMessages[reviewConnection] : reviewStore ?
     "Reviews are saved in this browser for this data snapshot. Download a backup to resume on another device." :
     "Browser storage is unavailable. Download a backup before closing this page.";
   const appConnection = id("appConnection");
@@ -593,14 +625,17 @@ function renderSavedReviews() {
     const states = {
       connecting:["connecting","Connecting"],
       connected:["ready",serverHealth?.live_xai_available ? "Database & Live XAI ready" : "Database ready"],
-      unavailable:["unavailable","Database unavailable"]
+      unavailable:["unavailable","Database unavailable"],
+      locked:["locked","Private reviews"]
     };
-    const [state,message] = serverReviewMode ? states[reviewConnection] : reviewStore ?
+    const [state,message] = publicReviewDemo ? ["ready","Read-only demo"] :
+      serverReviewMode ? states[reviewConnection] : reviewStore ?
       ["browser","Browser storage"] : ["session","Session only"];
     appConnection.dataset.state = state;
     if (appConnection.textContent !== message) appConnection.textContent = message;
   }
-  id("reviewCsv").disabled = id("reviewBackup").disabled = !serverReviewMode && entries.length === 0;
+  id("reviewCsv").disabled = id("reviewBackup").disabled = publicReviewDemo || entries.length === 0;
+  id("reviewRestore").disabled = publicReviewDemo;
   for (const entry of visible) {
     const match = reviewRecords.get(entry.key);
     if (!match) continue;
@@ -618,22 +653,101 @@ function renderSavedReviews() {
   }
   if (!visible.length) {
     const row = node("tr");
-    addCell(row,entries.length ? "No saved reviews match this status." : serverReviewMode && reviewConnection !== "connected" ?
+    addCell(row,publicReviewDemo ? "No private reviews are shown in this demo." :
+      entries.length ? "No saved reviews match this status." : serverReviewMode && reviewConnection !== "connected" ?
       "Saved reviews are currently unavailable." :
       "Open a record in any review queue to save your first review.").colSpan = 4;
     table.append(row);
   }
 }
 
+function appendArchivedReview(container,entry) {
+  container.append(node("p", [entry.key, reviewStatuses.get(entry.status) || entry.status, entry.reviewer]
+    .filter(Boolean).join(" · "), "small"));
+  if (entry.evidence_ref) container.append(node("p","Evidence reference: " + entry.evidence_ref,"small"));
+  if (entry.notes) container.append(node("p",entry.notes,"small"));
+  const url = evidenceLink(entry.evidence_url);
+  if (url) {
+    const link = node("a","Open cited evidence");
+    link.href = url;
+    link.rel = "noopener noreferrer";
+    container.append(link);
+  }
+}
+
+function addPriorCaseHistory(panel,key) {
+  const archive = node("details");
+  const detail = node("div","","prior-case-history");
+  archive.append(node("summary","Earlier reviews for this exact case ID"),detail);
+  archive.addEventListener("toggle",async () => {
+    if (!archive.open) return;
+    const generation = reviewAuthGeneration;
+    detail.replaceChildren(node("p","Checking earlier editions…","small"));
+    try {
+      const response = await fetch("/api/reviews/case-history?case_key=" + encodeURIComponent(key),
+        {cache:"no-store",headers:reviewHeaders()});
+      if (generation !== reviewAuthGeneration) return;
+      if (!response.ok) {
+        const message = response.status === 401 ? "Unlock private reviews in Saved reviews." : "Earlier reviews are unavailable.";
+        detail.replaceChildren(node("p",message,"small"));
+        return;
+      }
+      const payload = await response.json();
+      if (generation !== reviewAuthGeneration) return;
+      const history = payload.edition_history || [];
+      detail.replaceChildren();
+      if (!history.length) detail.append(node("p","No earlier review for this exact ID.","small"));
+      for (const item of history) {
+        const labels = {
+          needs_re_review:"Evidence fields changed; re-review this case.",
+          same_evidence_fields:"Tracked evidence fields did not change. This is not a current review.",
+          comparison_unknown:"Cannot establish that old evidence agrees with this edition.",
+          not_in_current_queue:"Not present in the current review queue."
+        };
+        const card = node("div");
+        card.append(node("p","Earlier edition " + item.snapshot_id.slice(0,12) + " · " +
+          (labels[item.comparison] || "Comparison unavailable."),"small"));
+        appendArchivedReview(card,item.entry);
+        detail.append(card);
+      }
+    } catch {
+      if (generation === reviewAuthGeneration) detail.replaceChildren(node("p","Earlier reviews are unavailable.","small"));
+    }
+  });
+  panel.append(archive);
+}
+
 async function loadServerRevisionHistory() {
   const body = id("reviewHistoryBody");
   const statusText = id("reviewHistoryStatus");
-  if (!serverReviewMode || !body || reviewHistoryLoading) return;
+  if (!serverReviewMode || publicReviewDemo || !body || reviewHistoryLoading) return;
+  const generation = reviewAuthGeneration;
   reviewHistoryLoading = true;
   if (statusText) statusText.textContent = "Loading server revision log…";
   try {
-    const url = "/api/reviews/history?snapshot_id=" + encodeURIComponent(data.snapshot_id) + "&limit=50";
-    const response = await fetch(url,{cache:"no-store"});
+    const headers = reviewHeaders();
+    const select = id("reviewHistoryEdition");
+    if (select) {
+      const previous = select.value;
+      const editions = await fetch("/api/reviews/editions",{cache:"no-store",headers});
+      if (generation !== reviewAuthGeneration) return;
+      if (editions.ok) {
+        const payload = await editions.json();
+        if (generation !== reviewAuthGeneration) return;
+        select.replaceChildren();
+        option(select,"Current edition",data.snapshot_id);
+        for (const edition of payload.editions) option(select,"Earlier edition " + edition.slice(0,12),edition);
+        select.value = [...select.options].some(item => item.value === previous) ? previous : data.snapshot_id;
+      } else if (editions.status === 401) {
+        body.replaceChildren();
+        if (statusText) statusText.textContent = "Unlock private reviews to read their history.";
+        return;
+      }
+    }
+    const edition = select?.value || data.snapshot_id;
+    const url = "/api/reviews/history?snapshot_id=" + encodeURIComponent(edition) + "&limit=50";
+    const response = await fetch(url,{cache:"no-store",headers});
+    if (generation !== reviewAuthGeneration) return;
     if (!response.ok) {
       if (statusText) {
         statusText.textContent = response.status === 404
@@ -643,6 +757,7 @@ async function loadServerRevisionHistory() {
       return;
     }
     const payload = await response.json();
+    if (generation !== reviewAuthGeneration) return;
     const history = Array.isArray(payload?.history) ? payload.history : [];
     body.replaceChildren();
     if (!history.length) {
@@ -671,7 +786,7 @@ async function loadServerRevisionHistory() {
         ? Array.from(new Set(list.map(e => e.reviewer).filter(Boolean))).join(", ") || "—"
         : (first?.reviewer || "—"));
       const caseCell = addCell(row,"");
-      if (list.length === 1 && first?.key && reviewRecords.has(first.key)) {
+      if (edition === data.snapshot_id && list.length === 1 && first?.key && reviewRecords.has(first.key)) {
         const {kind,d} = reviewRecords.get(first.key);
         const btn = node("button",reviewViews[kind].title(d),"case-button");
         btn.type = "button";
@@ -682,11 +797,17 @@ async function loadServerRevisionHistory() {
       } else {
         caseCell.textContent = first?.key || "—";
       }
+      if (edition !== data.snapshot_id && list.length) {
+        const archived = node("details");
+        archived.append(node("summary","Read original review notes"));
+        list.forEach(entry => appendArchivedReview(archived,entry));
+        caseCell.append(archived);
+      }
       addCell(row,list.length === 1 && first?.status ? (reviewStatuses.get(first.status) || first.status) : "Batch");
       body.append(row);
     }
   } catch {
-    if (statusText) statusText.textContent = "Could not reach /api/reviews/history.";
+    if (generation === reviewAuthGeneration && statusText) statusText.textContent = "Could not reach the review history.";
   } finally {
     reviewHistoryLoading = false;
   }
@@ -701,7 +822,7 @@ async function checkServerHealth() {
     if (!payload || typeof payload !== "object") return;
     serverHealth = payload;
     if (payload.review_token_required) {
-      revealReviewTokenBox(reviewAuthToken ? "" : "This deployment requires a team review token to save changes.");
+      revealReviewTokenBox(reviewAuthToken ? "" : "Enter the team access token to read or edit private reviews.");
     }
     updateReviewViews();
     window.dispatchEvent(new CustomEvent("bantayhealth",{detail:payload}));
@@ -711,6 +832,7 @@ async function checkServerHealth() {
 }
 
 function setupReviewTokenControls() {
+  if (!serverReviewMode || publicReviewDemo) return;
   reviewAuthToken = loadStoredReviewToken();
   const box = id("reviewTokenBox");
   const input = id("reviewTokenInput");
@@ -730,14 +852,19 @@ function setupReviewTokenControls() {
   saveBtn.onclick = () => {
     saveStoredReviewToken(input.value);
     paintTokenState(
-      reviewAuthToken ? "Access token saved for this session. Writes will include X-Review-Token." : "Access token cleared.",
-      reviewAuthToken ? "success" : ""
+      reviewAuthToken ? "Checking access to private reviews…" : "Access token cleared.",
+      ""
     );
+    requestServerReviews().then(() => {
+      if (reviewAuthToken) paintTokenState("Private reviews unlocked.","success");
+      if (id("reviewHistoryPanel")?.open) loadServerRevisionHistory();
+    }).catch(() => {});
   };
   clearBtn.onclick = () => {
     input.value = "";
     saveStoredReviewToken("");
     paintTokenState("Access token cleared.","");
+    requestServerReviews().catch(() => {});
   };
 }
 
@@ -891,7 +1018,7 @@ function initializeReviewWorkflow() {
   snapshotBanner.replaceChildren(node("strong","Historical data"),document.createTextNode(
     " · Tenders through " + coverageDate.format(new Date(snapshot.latest_tender_publication_date + "T00:00:00Z")) +
     " · Official awards through " + coverageDate.format(new Date(snapshot.latest_official_award_date + "T00:00:00Z")) +
-    ". Confirm current deadlines in the official notice."
+    ". Check deadlines at source."
   ));
   reviewStatuses.forEach((label,value) => option(id("savedStatus"),label,value));
   id("savedStatus").onchange = renderSavedReviews;
@@ -936,8 +1063,17 @@ function initializeReviewWorkflow() {
   };
   const historyPanel = id("reviewHistoryPanel");
   const historyRefresh = id("reviewHistoryRefresh");
-  if (historyPanel && serverReviewMode) {
+  if (historyPanel && serverReviewMode && !publicReviewDemo) {
     historyPanel.hidden = false;
+    const selector = node("select");
+    selector.id = "reviewHistoryEdition";
+    option(selector,"Current edition",data.snapshot_id);
+    selector.onchange = loadServerRevisionHistory;
+    const label = node("label","Review edition ");
+    label.append(selector);
+    const summary = historyPanel.querySelector("summary");
+    if (summary) summary.after(label);
+    else historyPanel.prepend(label);
     historyPanel.addEventListener("toggle",() => {
       if (historyPanel.open) loadServerRevisionHistory();
     });
@@ -946,6 +1082,7 @@ function initializeReviewWorkflow() {
   renderSavedReviews();
   if (serverReviewMode) {
     checkServerHealth();
+    if (publicReviewDemo) return;
     const refresh = () => {
       requestServerReviews().catch(() => {});
       if (historyPanel?.open) loadServerRevisionHistory();

@@ -52,7 +52,7 @@ def _make_synthetic_screen(kind: str = "award", zero_iqr_col: bool = False) -> d
         x_cal[:, 4] = rng.integers(20, 200, size=n_cal)
         x_eval[:, 4] = rng.integers(20, 200, size=n_eval)
         # Plant clear mutable anomaly at row 0 and locked-context anomaly at row 1
-        x_eval[0] = np.array([1.8, 22.0, 9.0, 40.0, 80.0])
+        x_eval[0] = np.array([1.8, 1.0, 1.0, 40.0, 80.0])
         x_eval[1] = np.array([0.0, 1.0, 0.0, 950.0, 9500.0])
         features = {
             "amount_log_ratio": "Amount vs. recent peers",
@@ -71,7 +71,7 @@ def _make_synthetic_screen(kind: str = "award", zero_iqr_col: bool = False) -> d
         x_train[:, 4] = rng.integers(5, 85, size=n_train)
         x_cal[:, 4] = rng.integers(5, 85, size=n_cal)
         x_eval[:, 4] = rng.integers(5, 85, size=n_eval)
-        x_eval[0] = np.array([1.7, -0.8, 1.5, 50.0, 35.0])
+        x_eval[0] = np.array([1.7, -0.8, 35.0, 50.0, 35.0])
         features = {
             "budget_log_ratio": "Budget vs. recent peers",
             "window_log_ratio": "Bid window vs. recent peers",
@@ -284,7 +284,7 @@ class XAIConsensusTests(unittest.TestCase):
 
 
 class StatutoryChecksTests(unittest.TestCase):
-    def test_triggers_ra12009_and_ra9184_procurement_checks(self) -> None:
+    def test_identifies_signals_and_abstains_on_unverified_rules(self) -> None:
         award_row = {
             "procurement_mode": "Negotiated Procurement - Small Value Procurement (Sec. 53.9)",
             "contract_amount": 1_950_000.0,
@@ -299,9 +299,9 @@ class StatutoryChecksTests(unittest.TestCase):
         self.assertEqual(
             codes,
             {
-                "ra12009_svp_ceiling",
+                "svp_rule_applicability",
                 "compressed_bid_window",
-                "tight_abc_margin",
+                "budget_scope_unverified",
                 "vendor_30d_burst",
                 "vendor_concentration",
                 "quarter_end_rush",
@@ -318,7 +318,8 @@ class StatutoryChecksTests(unittest.TestCase):
             "days_to_quarter_end": 25,
         }
         t_codes = {c["code"] for c in statutory_procurement_checks("tender", legacy_svp_tender)}
-        self.assertIn("ra12009_svp_ceiling", t_codes)
+        self.assertIn("svp_rule_applicability", t_codes)
+        self.assertNotIn("ra12009_svp_ceiling", t_codes)
         self.assertNotIn("compressed_bid_window", t_codes)
 
         pub_bid_compressed = {
@@ -333,6 +334,7 @@ class StatutoryChecksTests(unittest.TestCase):
         )
 
         dpwh_delayed = {
+            "dpwh_contract_id": "fixture-dpwh-contract",
             "abc_php": 10_000_000.0,
             "contract_cost_php": 9_999_000.0,
             "variance_days": 45,
@@ -384,14 +386,33 @@ class CounterfactualRecourseTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 res = _make_synthetic_screen(kind)
                 x_anom = res["views"]["Evaluation"][0]
+                if kind == "award":
+                    # Find a context in which changing only amount demonstrably
+                    # crosses the unchanged empirical review cutoff.
+                    training = res["views"]["Training"]
+                    altered = np.vstack((res["views"]["Evaluation"], training))
+                    altered[:, 0] = np.log10(row["contract_amount"] / row["peer_median_php"])
+                    restored = altered.copy()
+                    restored[:, 0] = np.median(training[:, 0])
+                    forest = res["forest"]
+                    cutoff = res["cutoffs"]["Isolation Forest"]
+                    scores = -forest.score_samples(altered)
+                    restored_scores = -forest.score_samples(restored)
+                    eligible = np.flatnonzero((scores > cutoff) & (restored_scores < cutoff))
+                    self.assertGreater(len(eligible), 0, "amount-only crossing fixture")
+                    x_anom = altered[int(eligible[np.argmin(restored_scores[eligible])])]
                 t0 = time.perf_counter()
                 cf = compute_counterfactual_recourse(kind, row, x_anom, res)
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
                 self.assertTrue(cf["valid"])
                 self.assertGreaterEqual(cf["sparsity"], 1)
-                self.assertLessEqual(cf["sparsity"], 3)
+                self.assertLessEqual(cf["sparsity"], {"award": 1, "tender": 2, "dpwh": 3}[kind])
+                self.assertEqual(cf["scope"], "isolation_forest_sensitivity")
                 self.assertLessEqual(cf["recourse_score"], cf["cutoff"])
                 self.assertEqual(len(cf["changes"]), cf["sparsity"])
+                self.assertGreater(cf["original_score"], cf["cutoff"])
+                if kind == "award":
+                    self.assertEqual([change["key"] for change in cf["changes"]], ["contract_amount"])
                 self.assertLess(elapsed_ms, 80.0)
                 json.dumps(cf, allow_nan=False)
 
@@ -476,9 +497,10 @@ class TagumSnapshotAndLiveEngineTests(unittest.TestCase):
         cls.engine = LiveXAIEngine(cls.data_dir)
         cls.engine.ensure_loaded()
 
-    def test_dpwh_screen_scores_all_336_projects_and_23_barangays(self) -> None:
+    def test_dpwh_screen_describes_all_336_projects_and_holds_out_60(self) -> None:
         dpwh = self.engine.dpwh_screen
-        self.assertEqual(len(dpwh["eval"]), 336)
+        self.assertEqual(len(dpwh["eval"]), 60)
+        self.assertEqual(len(dpwh["all_rows"]), 336)
         self.assertEqual(len(dpwh["records"]), 336)
         self.assertEqual(list(dpwh["features"].keys()), list(DPWH_FEATURES.keys()))
         self.assertEqual(len(dpwh["barangay_summary"]), 23)
@@ -548,7 +570,9 @@ class TagumSnapshotAndLiveEngineTests(unittest.TestCase):
             self.assertIn("waterfall", scored)
             self.assertIn("consensus", scored)
             self.assertIn("recourse", scored)
-            self.assertGreater(len(scored["peers"]), 0)
+            self.assertEqual(scored["scoring_status"], "scored")
+            self.assertTrue(preset["fictional"])
+            self.assertGreater(scored["history"]["peer_count"], 0)
             json.dumps(scored, allow_nan=False)
 
         top_vendors = self.engine.search_vendors("", limit=10)

@@ -17,7 +17,7 @@ a{color:#0c655b;text-underline-offset:3px}
 button,select,input,textarea{font:inherit}
 button:not(:disabled),select{cursor:pointer}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #2c9b8b;outline-offset:2px}
-[hidden]{display:none!important}
+[hidden],.check[hidden]{display:none!important}
 .wrap{width:min(1380px,calc(100% - 48px));margin-inline:auto}
 header{background:var(--blue);color:var(--white)}
 .mast{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:74px;padding:12px 0}
@@ -299,6 +299,20 @@ tr.active td{background:#eff9f6}
 footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 .note{padding:8px 0;font-size:.84rem;color:var(--muted)}
 
+.evidence-kicker{color:var(--teal);font-weight:750;font-size:.76rem;letter-spacing:.08em}
+.evidence-intro{border-top:4px solid var(--teal);margin-bottom:14px}
+.evidence-intro p:last-child{margin-bottom:0;max-width:70ch}
+.evidence-layout{display:grid;grid-template-columns:minmax(14rem,21rem) minmax(0,1fr);gap:14px;align-items:start}
+.evidence-queue button{width:100%;text-align:left;margin-bottom:8px;white-space:normal}
+.evidence-queue button[aria-pressed="true"]{border:2px solid var(--teal);background:var(--mint)}
+.evidence-list{display:grid;gap:.75rem;padding-left:1.3rem}
+.evidence-list li{padding:.3rem 0;overflow-wrap:anywhere}
+.evidence-list blockquote{margin:.3rem 0;padding:.4rem .65rem;border-left:3px solid var(--line)}
+.evidence-section{border-top:1px solid var(--line);padding-top:.85rem;margin-top:1.25rem}
+.evidence-score-note{color:var(--muted);font-size:.9rem}
+.evidence-check{white-space:normal;justify-content:flex-start;min-height:2rem}
+#evidenceCase h3:focus,#surfaceRecordChoice:focus-visible{outline:2px solid var(--teal);outline-offset:4px}
+@media(max-width:750px){.evidence-layout{grid-template-columns:1fr}}
 /* Print-only COA / BAC Case Verification Dossier */
 .print-dossier{display:none}
 @media print{
@@ -357,6 +371,237 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
   .wf-row,.bar-row{grid-template-columns:minmax(95px,1fr) minmax(56px,.8fr) 62px;gap:5px}
   #map,#surfaceCanvas{height:316px}
 }
+.evidence-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;margin:4px 0 14px;flex-wrap:wrap}
+.evidence-top h2{margin:0}
+.evidence-top p,.case-code{color:var(--muted);font-size:.84rem;margin:0}
+.evidence-layout{grid-template-columns:minmax(12rem,17rem) minmax(0,1fr)}
+#evidenceCase{margin:0}
+.evidence-queue h3{margin-bottom:8px}
+.evidence-queue button{min-height:44px}
+.brief-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 20px}
+.brief-header h3{font-size:1.2rem;margin:0 0 3px}
+.brief-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.brief-actions .minor{display:inline-flex;align-items:center;min-height:42px;text-decoration:none}
+.brief-actions a.btn-primary{color:#fff}
+.brief-callout{margin:14px 0 0;padding:10px 12px;background:#f0f7f7;border:1px solid var(--line);border-left:3px solid var(--teal);border-radius:8px}
+.brief-callout p{margin:3px 0 0}
+.brief-section{margin-top:15px}
+.brief-section h4{font-size:.9rem;margin:0 0 6px}
+.brief-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:7px;margin:0}
+.brief-facts div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+.brief-facts dt{font-size:.79rem;color:var(--muted);line-height:1.25}
+.brief-facts dd{font-size:.89rem;font-weight:650;margin:2px 0 0;overflow-wrap:anywhere}
+.brief-next{margin-top:14px}
+.brief-next p{margin:2px 0 0}
+.brief-details,.tender-more{border:1px solid var(--line);background:#fff;border-radius:8px;margin-top:9px;padding:0 10px}
+.brief-details summary,.tender-more summary{min-height:40px;line-height:20px;padding:10px 0;cursor:pointer;font-weight:650;box-sizing:border-box}
+.brief-details .evidence-section{margin-top:6px}
+.brief-details .evidence-check input{width:auto;min-width:auto;flex:0 0 auto}
+.brief-details textarea{display:block;width:100%}
+.tender-more{grid-column:1/-1;margin-top:0}
+.tender-more .controls{margin-bottom:10px}
+@media(max-width:750px){.evidence-layout{grid-template-columns:1fr}.brief-header{flex-direction:column}.evidence-queue button:last-child{margin-bottom:0}}
+@media(max-width:600px){
+  .nav-items{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
+  .tab{flex:none;white-space:nowrap;padding:4px 10px}
+  .case-nav{top:49px}
+  .case-heading,.review-entry{scroll-margin-top:104px}
+  .brief-header h3{font-size:1.08rem}
+  .brief-actions .minor{min-height:44px}
+  .brief-facts{gap:4px}
+  .brief-facts div{display:grid;grid-template-columns:minmax(7rem,.85fr) 1fr;gap:7px;align-items:center;padding:6px 8px}
+  .brief-facts dd{margin:0}
+}
+
+/* Civic records desk: quiet paper, strong reading hierarchy, print kept independent. */
+@media screen{
+  :root{
+    --ink:#20292f;--muted:#4e5a61;--line:#c9c6ba;--paper:#f3f0e8;--white:#fffef9;
+    --blue:#172b3a;--teal:#215170;--mint:#e8f0f4;--indigo:#274a67;--soft-indigo:#e8eff5;
+    --amber:#814e1e;--soft-amber:#f7eedb;--crimson:#902f28;--soft-crimson:#f8e9e6;
+    --rule:#dcd8cc;--field:#85867d;--wash:#f7f5ee;--stripe:#f6f4ed;
+    --display:Georgia,"Times New Roman",serif;
+    --mono:ui-monospace,"Cascadia Mono","Consolas",monospace;
+  }
+  body{background:var(--paper);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+  a{color:var(--teal)}
+  a:hover{color:#16384f;text-decoration-thickness:2px}
+  :where(button,select,input,textarea,summary,a,canvas,[tabindex]):focus-visible,
+  .case-heading:focus-visible,#evidenceCase h3:focus-visible,#surfaceRecordChoice:focus-visible{
+    outline:3px solid #175786;outline-offset:3px
+  }
+  .wrap{width:min(1344px,calc(100% - 64px))}
+  header{background:var(--blue);color:#fffef9}
+  .mast{min-height:78px;gap:18px}
+  .brand{gap:13px}
+  .brand-mark{border:1px solid #a6b4bd;background:transparent;color:#fffef9;border-radius:2px;
+    font:600 .91rem/1 var(--mono);letter-spacing:.06em;width:36px;height:36px;flex-basis:36px}
+  .brand h1{font:600 clamp(1.32rem,2.4vw,1.84rem)/1.08 var(--display);letter-spacing:-.016em}
+  .source-year{color:#c7d4db;font-size:.79rem}
+  .connection-state{border:1px solid #a6b4bd;background:transparent;border-radius:2px;color:#edf2f4;
+    letter-spacing:.02em;white-space:normal;text-align:left;overflow-wrap:anywhere;max-width:42%}
+  .connection-state[data-state="ready"]{border-color:#9eaea9;color:#edf5ef}
+  .connection-state[data-state="unavailable"]{border-color:#e1bd86;color:#ffe5c4}
+  .skip-link{border-radius:2px}
+  nav{background:var(--white);border-bottom:1px solid #a4a393}
+  .nav-items{gap:1px;padding-block:0;scrollbar-color:#8c989c var(--wash)}
+  .tab{min-height:45px;font-weight:600;border-radius:0;border:0;border-bottom:3px solid transparent;
+    background:transparent;padding:7px 13px 4px;color:var(--muted)}
+  .tab:hover{background:var(--wash);color:var(--ink)}
+  .tab[aria-selected="true"]{border-bottom-color:var(--teal);color:var(--teal);background:#edf2f2;font-weight:750}
+  .tab:focus-visible{outline-offset:-4px}
+  main{padding:18px 0 44px;scroll-margin-top:55px}
+  .snapshot{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;
+    color:var(--muted);margin:0 0 20px;padding:0 0 10px;font-size:.82rem;overflow-wrap:anywhere}
+  h2,.case-heading{font:600 clamp(1.30rem,2vw,1.72rem)/1.22 var(--display);letter-spacing:-.012em}
+  h3{font-weight:680}
+  .card{border-radius:2px;background:var(--white);box-shadow:none;padding:17px 19px}
+  .metric{border:0;border-radius:0;background:transparent;padding:9px 13px}
+  .metrics{background:var(--white);border-block:1px solid var(--line);gap:0}
+  .metric + .metric{border-left:1px solid var(--rule)}
+  .metric span,.field-label,.controls label{color:var(--muted)}
+  .metric strong{font-weight:670;font-size:clamp(1.25rem,2.6vw,1.75rem)}
+  .review-layout{grid-template-columns:minmax(0,1fr) minmax(390px,.98fr)}
+  .review-queue .data-scroll{border-radius:0;border:0;border-block:1px solid var(--line)}
+  .review-queue .case-button{min-height:36px;font-weight:650;text-decoration:underline;text-underline-offset:2px;
+    text-decoration-color:#54778c;color:var(--teal)}
+  .review-queue .case-button:focus-visible{outline-offset:-2px}
+  .review-queue .case-button:hover{color:#16384f}
+  .review-queue tr.active td:first-child{box-shadow:inset 3px 0 var(--teal)}
+  tbody tr:nth-child(even) td{background:var(--stripe)}
+  .review-queue tbody tr:hover:not(.active) td{background:#efeee6}
+  tr.active td{background:var(--mint)}
+  th,td{border-color:var(--rule);padding:7px 8px}
+  th{background:#ece9df;font-size:.77rem;color:var(--ink);font-weight:720}
+  td.num,th.num,.brief-facts dd,.case-facts dd,.metric strong,.case-code{font-variant-numeric:tabular-nums}
+  .queue-toggles,.actions,.pager{flex-wrap:wrap}
+  .queue-toggles .minor{margin-left:auto}
+  .controls input:not([type="checkbox"]),.controls select,.form-grid input,.form-grid select,
+  .review-entry input,.review-entry select,.review-entry textarea,.token-controls input,.brief-details textarea{
+    border:1px solid var(--field);border-radius:2px;background:var(--white);color:var(--ink)
+  }
+  .brief-details textarea{padding:7px 8px}
+  .controls input::placeholder,.form-grid input::placeholder,.review-entry input::placeholder{color:#5e6666}
+  .timeline-filter,.tender-more,.brief-details,.review-evidence,
+  .xai-section,.gauge-box,.review-entry,.source-card,.history-panel,.token-bar,.surface-canvas-wrap,
+  .map-detail,.recourse-box,.case-note,.scenario-readout,.preset-btn,.statutory-card,.xai-guardrail{
+    border-radius:2px;border-color:var(--line);background:var(--wash)
+  }
+  .timeline-filter summary,.tender-more summary,.brief-details summary,.review-entry summary,.history-panel summary{
+    color:var(--teal)
+  }
+  .timeline-filter summary,.brief-details summary,.tender-more summary{
+    text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px
+  }
+  .source-card.verification-guide,.xai-guardrail{background:#edf2f3;border-color:#a8bec5;color:#294552}
+  .xai-guardrail{border-left-color:var(--teal)}
+  .statutory-card{background:#faf6ed;border-left-color:var(--amber)}
+  .statutory-card[data-severity="high"]{background:#faf0eb;border-color:#d0a395;border-left-color:var(--crimson)}
+  .recourse-box.partial{background:#faf6ed;border-color:#cdbfa5}
+  .pill{border-radius:2px;padding:2px 6px}
+  .pill.neutral{color:#344550;background:#eeece5;border-color:var(--line)}
+  .pill.teal{color:#244a60;background:var(--mint);border-color:#a8bec5}
+  .minor,.methods button,.brief-actions .minor,.preset-btn{border:1px solid var(--field);border-radius:2px;
+    background:var(--white);color:var(--ink);font-weight:600}
+  .minor:not(:disabled):hover,.methods button:hover,.preset-btn:hover{background:var(--mint);border-color:var(--teal);color:var(--ink)}
+  .minor:disabled{color:#535d62;background:#edece5}
+  .minor.btn-primary,.btn-primary,.case-actions .primary,.review-entry .primary,.methods button[aria-pressed="true"]{
+    background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700
+  }
+  .minor.btn-primary:not(:disabled):hover,.btn-primary:not(:disabled):hover,
+  .case-actions .primary:not(:disabled):hover,.review-entry .primary:not(:disabled):hover,
+  .methods button[aria-pressed="true"]:hover{background:#163b57;border-color:#163b57;color:#fff}
+  .preset-btn strong,.linked-label,.saved-label{color:var(--teal)}
+  footer{background:var(--white);padding:13px 0 18px}
+  .note{padding:4px 0}
+
+  .evidence-top{margin:0 0 15px;gap:4px 18px}
+  .evidence-top h2{font-size:clamp(1.82rem,3.1vw,2.64rem);line-height:1.13}
+  .evidence-top p{font-size:.9rem}
+  .evidence-layout{grid-template-columns:minmax(12.5rem,17rem) minmax(0,1fr);gap:18px}
+  .evidence-queue.card{padding:0;background:transparent;border:0;border-top:2px solid var(--ink)}
+  .evidence-queue h3{margin:0;padding:10px 10px 9px;font:.76rem/1.3 var(--mono);font-weight:700;letter-spacing:.025em}
+  .evidence-queue button.minor{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;
+    margin:0;padding:10px 12px;line-height:1.37;color:var(--teal)}
+  .evidence-queue button:last-child{border-bottom:1px solid var(--line)}
+  .evidence-queue button.minor:hover{background:#e8e7dc;text-decoration:underline}
+  .evidence-queue button.minor[aria-pressed="true"]{box-shadow:inset 3px 0 var(--teal);background:var(--mint);
+    color:var(--blue);border-top-color:#a8b7ba;font-weight:750}
+  .evidence-queue button:focus-visible{outline-offset:-3px}
+  #evidenceCase{padding:clamp(15px,2.2vw,28px);border-top:2px solid var(--ink)}
+  .brief-header{flex-flow:row wrap;align-items:flex-start;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .brief-header>div:first-child{flex:1 1 22rem;min-width:0}
+  .brief-header h3{font:600 clamp(1.25rem,2vw,1.68rem)/1.19 var(--display);overflow-wrap:anywhere}
+  .case-code{font:.78rem/1.5 var(--mono);margin-top:5px}
+  .brief-callout{background:#f5f0e4;color:var(--ink);border:0;border-left:3px solid #805627;border-radius:0;
+    padding:9px 12px;margin-top:12px}
+  .brief-callout p,.brief-next p{margin-top:3px}
+  .brief-section,.brief-next{margin-top:15px}
+  .brief-section h4,.brief-next h4{font-weight:720;font-size:.9rem}
+  .brief-facts{gap:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));border-top:1px solid var(--line)}
+  .brief-facts div{border:0;border-bottom:1px solid var(--rule);border-radius:0;padding:7px 11px 8px 0}
+  .brief-facts div+div{border-left:1px solid var(--rule);padding-left:11px}
+  .brief-facts dt{font-size:.79rem}
+  .brief-facts dd{font-size:.91rem}
+  .brief-next{padding:10px 0;border-bottom:1px solid var(--line)}
+  .brief-details{background:var(--white);border-inline:0;border-top:0;border-radius:0;padding-inline:0;margin-top:2px}
+  .brief-details summary{min-height:44px}
+  .data-scroll,.brief-details{scroll-margin-top:61px}
+  #tenderLensNote:not(:empty){padding:7px 0}
+}
+@media screen and (max-width:1080px){
+  .wrap{width:calc(100% - 36px)}
+  .review-layout{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:840px){
+  .case-nav{background:var(--white)}
+}
+@media screen and (max-width:750px){
+  .evidence-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+}
+@media screen and (max-width:600px){
+  .wrap{width:calc(100% - 24px)}
+  .mast{min-height:62px;gap:10px}
+  .brand{gap:8px}
+  .brand-mark{width:29px;height:29px;flex-basis:29px;font-size:.76rem}
+  .connection-state{font-size:.73rem;max-width:38%;padding:3px 6px}
+  .tab{min-height:44px;font-size:.79rem;padding:5px 10px 2px}
+  .card{padding:12px}
+  .case-nav{top:55px}
+  .evidence-top h2{font-size:1.48rem}
+  .evidence-top p{font-size:.82rem}
+  .evidence-top{margin-bottom:9px}
+  .evidence-queue h3{padding-block:6px}
+  #evidenceQueue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  .evidence-queue button.minor{padding:7px 8px;font-size:.76rem;border-bottom:1px solid var(--line)}
+  .evidence-queue button.minor:nth-child(even){border-left:1px solid var(--line)}
+  .metric{padding:7px 9px}
+  .metric + .metric{border-left:0}
+  .metric:nth-child(even){border-left:1px solid var(--rule)}
+  .metric:nth-child(n+3){border-top:1px solid var(--rule)}
+  .minor,.methods button,.brief-actions .minor,.review-queue .case-button{min-height:44px}
+  .brief-header>div:first-child{flex-basis:100%}
+  .brief-facts{grid-template-columns:minmax(0,1fr)}
+  .brief-facts div,.brief-facts div+div{border-left:0;padding:6px 0}
+  .brief-facts div{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)}
+  .brief-facts dt{overflow-wrap:anywhere}
+}
+@media screen and (forced-colors:active){
+  .tab[aria-selected="true"],.evidence-queue button[aria-pressed="true"]{border-bottom:3px solid Highlight}
+  .review-queue tr.active td:first-child{border-inline-start:3px solid Highlight}
+}
+@media screen{
+  .evidence-shortcuts{display:flex;flex-wrap:wrap;gap:7px}
+  .evidence-shortcuts .minor{min-height:42px;padding-inline:5px;border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:.18em}
+  .evidence-shortcuts .minor:hover,.evidence-shortcuts .minor:focus-visible{border-color:currentColor}
+  .queue-recovery{min-height:42px;margin-top:6px}
+  .review-queue .case-button{scroll-margin-block:58px 18px}
+}
+@media screen and (max-width:600px){
+  .evidence-top{margin-bottom:6px;row-gap:0}
+  .evidence-shortcuts{gap:11px}
+  .evidence-shortcuts .minor,.queue-recovery{min-height:44px}
+}
 </style>
 </head>
 <body>
@@ -367,7 +612,7 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
       <span class="brand-mark" aria-hidden="true">BK</span>
       <div>
         <h1>Bantay-Kontrata</h1>
-        <p class="source-year">City of Tagum · Explainable AI Procurement &amp; Infrastructure Audit</p>
+        <p class="source-year">Tagum City procurement review</p>
       </div>
     </div>
     <div class="connection-state" id="appConnection" role="status"></div>
@@ -375,10 +620,11 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 </header>
 <nav aria-label="App sections">
   <div class="wrap nav-items" role="tablist" aria-label="App sections">
-    <button class="tab" role="tab" id="awards-tab" aria-controls="awards" aria-selected="true" data-section="awards">Award review</button>
-    <button class="tab" role="tab" id="tenders-tab" aria-controls="tenders" aria-selected="false" tabindex="-1" data-section="tenders">Tender review</button>
-    <button class="tab" role="tab" id="triage-tab" aria-controls="triage" aria-selected="false" tabindex="-1" data-section="triage">Live XAI triage</button>
-    <button class="tab" role="tab" id="xailab-tab" aria-controls="xailab" aria-selected="false" tabindex="-1" data-section="xailab">XAI &amp; vendor lab</button>
+    <button class="tab" role="tab" id="evidence-tab" aria-controls="evidence" aria-selected="true" data-section="evidence">Case Workspace</button>
+    <button class="tab" role="tab" id="awards-tab" aria-controls="awards" aria-selected="false" tabindex="-1" data-section="awards">Award queue</button>
+    <button class="tab" role="tab" id="tenders-tab" aria-controls="tenders" aria-selected="false" tabindex="-1" data-section="tenders">Tender queue</button>
+    <button class="tab" role="tab" id="triage-tab" aria-controls="triage" aria-selected="false" tabindex="-1" data-section="triage">Draft screening</button>
+    <button class="tab" role="tab" id="xailab-tab" aria-controls="xailab" aria-selected="false" tabindex="-1" data-section="xailab">Analyst Lab</button>
     <button class="tab" role="tab" id="infrastructure-tab" aria-controls="infrastructure" aria-selected="false" tabindex="-1" data-section="infrastructure">Infrastructure</button>
     <button class="tab" role="tab" id="saved-tab" aria-controls="saved" aria-selected="false" tabindex="-1" data-section="saved">Saved reviews</button>
     <button class="tab" role="tab" id="validation-tab" aria-controls="validation" aria-selected="false" tabindex="-1" data-section="validation">Validation</button>
@@ -387,12 +633,29 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 <main class="wrap" id="workspace" tabindex="-1">
 <p class="snapshot" id="snapshotBanner"></p>
 
-<!-- TAB 1: AWARD REVIEW -->
-<section id="awards" role="tabpanel" aria-labelledby="awards-tab">
+<section id="evidence" role="tabpanel" aria-labelledby="evidence-tab">
+  <section class="evidence-top" aria-labelledby="evidenceTitle">
+    <h2 id="evidenceTitle">Case Workspace</h2>
+    <div class="evidence-shortcuts" role="group" aria-label="Find a record">
+      <button id="shortcutTender" class="minor" type="button">Find a tender</button>
+      <button id="shortcutAward" class="minor" type="button">Find an award</button>
+    </div>
+  </section>
+  <div class="evidence-layout">
+    <section class="card evidence-queue" aria-labelledby="evidenceQueueTitle">
+      <h3 id="evidenceQueueTitle">Prepared cases</h3>
+      <div id="evidenceQueue"></div>
+    </section>
+    <section class="card" id="evidenceCase" aria-label="Selected evidence case"></section>
+  </div>
+</section>
+
+<!-- AWARD REVIEW QUEUE -->
+<section id="awards" role="tabpanel" aria-labelledby="awards-tab" hidden>
   <div class="metrics">
     <div class="metric"><span>2025 awards scored</span><strong id="awardCount"></strong></div>
-    <div class="metric"><span>Flagged to review</span><strong id="flagCount"></strong></div>
-    <div class="metric"><span>Flags with a linked tender</span><strong id="linkedFlagCount"></strong></div>
+    <div class="metric"><span>Above review cutoff</span><strong id="flagCount"></strong></div>
+    <div class="metric"><span>Flagged awards linked to a tender</span><strong id="linkedFlagCount"></strong></div>
   </div>
   <div class="review-layout" id="awardLayout">
     <section class="card review-queue" aria-labelledby="awardQueueTitle">
@@ -400,11 +663,11 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
       <div class="controls queue-controls">
         <label class="search">Find an award<input id="awardSearch" type="search" placeholder="Title, vendor, PR or ID"></label>
         <label>Category<select id="awardCategory"><option value="">All categories</option></select></label>
-        <label>XAI / statutory focus<select id="awardXaiFilter">
-          <option value="">All drivers &amp; checks</option>
+        <label>Review focus<select id="awardXaiFilter">
+          <option value="">All reasons</option>
           <option value="both_forests">Both forests flagged (IF + EIF)</option>
-          <option value="statutory">RA 12009 / GPPB statutory check</option>
-          <option value="consensus_3">3/3 XAI method consensus</option>
+          <option value="statutory">Document check suggested</option>
+          <option value="consensus_3">All three explanation methods agree</option>
           <option value="oblique_only">Oblique EIF flag only</option>
         </select></label>
         <label>Review status<select id="awardReviewStatus"><option value="">All statuses</option><option value="unreviewed">No review yet</option></select></label>
@@ -438,32 +701,40 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 <section id="tenders" role="tabpanel" aria-labelledby="tenders-tab" hidden>
   <div class="metrics">
     <div class="metric"><span>Tenders scored since 2026</span><strong id="tenderCount"></strong></div>
-    <div class="metric"><span>Flagged to review</span><strong id="tenderFlagCount"></strong></div>
+    <div class="metric"><span>Isolation Forest flags</span><strong id="tenderFlagCount"></strong></div>
     <div class="metric"><span>Tenders in the source extract</span><strong id="allTenderCount"></strong></div>
   </div>
   <div class="review-layout" id="tenderLayout">
     <section class="card review-queue" aria-labelledby="tenderQueueTitle">
       <h2 id="tenderQueueTitle">Tender queue</h2>
-      <p class="sub">For newer notices, open the <a href="https://philgeps.gov.ph/Indexes/index" target="_blank" rel="noopener noreferrer">PhilGEPS Bulletin Board</a> or pre-screen drafts in <strong>Live XAI triage</strong>.</p>
+      <p class="sub"><a href="https://philgeps.gov.ph/Indexes/index" target="_blank" rel="noopener noreferrer">See current notices on PhilGEPS</a></p>
       <div class="controls queue-controls">
-        <label class="search">Find a tender<input id="tenderSearch" type="search" placeholder="Title, bid ID or solicitation"></label>
+        <label>Find a tender<input id="tenderSearch" type="search" placeholder="Title or bid ID"></label>
+        <label>Rank by<select id="tenderLens" aria-describedby="tenderLensNote"><option value="if">Isolation Forest (current)</option><option value="mixed">PeerTail: budget + posting interval</option><option value="timing">Observed portal interval only</option></select></label>
+        <div class="queue-toggles">
+          <label class="check" id="tenderForestFilter"><input type="checkbox" id="tenderFlagsOnly" checked>IF flags only</label>
+          <label class="check" id="tenderBudgetFilter" hidden><input type="checkbox" id="tenderBudgetOnly">Within review budget only</label>
+          <button class="minor" type="button" id="tenderReset">Clear filters</button>
+        </div>
+        <details class="tender-more">
+          <summary id="tenderFiltersSummary">More filters</summary>
+          <div class="controls queue-controls">
         <label>Procurement mode<select id="tenderMode"><option value="">All modes</option></select></label>
-        <label>XAI / statutory focus<select id="tenderXaiFilter">
-          <option value="">All drivers &amp; checks</option>
+        <label>Evidence focus<select id="tenderXaiFilter">
+          <option value="">All reasons</option>
           <option value="both_forests">Both forests flagged (IF + EIF)</option>
-          <option value="statutory">RA 12009 / GPPB statutory check</option>
-          <option value="consensus_3">3/3 XAI method consensus</option>
+          <option value="statutory">Document check suggested</option>
+          <option value="consensus_3">All three explanation methods agree</option>
           <option value="oblique_only">Oblique EIF flag only</option>
         </select></label>
         <label>Review status<select id="tenderReviewStatus"><option value="">All statuses</option><option value="unreviewed">No review yet</option></select></label>
-        <div class="queue-toggles">
-          <label class="check"><input type="checkbox" id="tenderFlagsOnly" checked>Flagged only</label>
-          <button class="minor" type="button" id="tenderReset">Clear filters</button>
-        </div>
+          </div>
+        </details>
       </div>
+      <p id="tenderLensNote" class="small" aria-live="polite"></p>
       <div class="data-scroll" tabindex="0" role="region" aria-label="Tender queue results">
         <table aria-label="Ranked tenders">
-          <thead><tr><th scope="col" class="num">Rank</th><th scope="col">Tender and date</th><th scope="col" class="num hide-small">Bid window</th><th scope="col" class="num">Score</th></tr></thead>
+          <thead><tr><th scope="col" class="num">Rank</th><th scope="col">Tender and date</th><th scope="col" class="num hide-small">Portal interval</th><th scope="col" class="num" id="tenderScoreHeading">IF score</th></tr></thead>
           <tbody id="tenderTable"></tbody>
         </table>
       </div>
@@ -481,16 +752,16 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
   <div class="triage-layout">
     <section class="card" aria-labelledby="triageFormHeading">
       <div class="xai-section-head">
-        <h2 id="triageFormHeading">Live XAI pre-publication &amp; award triage</h2>
-        <span class="pill neutral" id="triageModeBadge">Checking XAI engine…</span>
+        <h2 id="triageFormHeading">Draft screening</h2>
+        <span class="pill neutral" id="triageModeBadge">Checking if scoring is available…</span>
       </div>
-      <p class="sub">Test a draft solicitation or new contract award against Tagum’s historical baselines, dual isolation forests, and RA 12009 procurement rules.</p>
+      <p class="sub">Compare a draft notice or award with past Tagum records. Use the score to decide what to check, not to determine compliance.</p>
       <div class="methods" role="group" aria-label="Triage record type">
-        <button type="button" id="triageSwitchTender" aria-pressed="true">Pre-screen a tender notice</button>
-        <button type="button" id="triageSwitchAward" aria-pressed="false">Screen a contract award</button>
+        <button type="button" id="triageSwitchTender" aria-pressed="true">Tender notice</button>
+        <button type="button" id="triageSwitchAward" aria-pressed="false">Contract award</button>
       </div>
       <div>
-        <span class="field-label">Quick-fill grounded Tagum scenarios</span>
+        <span class="field-label">Practice examples (fictional)</span>
         <div class="preset-grid" id="triagePresets"></div>
       </div>
 
@@ -505,19 +776,19 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
           <select id="triageTenderMode"></select>
         </label>
         <label class="field-label">Approved budget — ABC (PHP)
-          <input id="triageTenderBudget" type="number" min="1" step="any" required value="1985000">
+          <input id="triageTenderBudget" type="number" min="1" step="any" required>
         </label>
         <label class="field-label">Bid window (calendar days)
-          <input id="triageTenderWindow" type="number" min="1" max="365" step="1" required value="3">
+          <input id="triageTenderWindow" type="number" min="1" max="365" step="1" required>
         </label>
         <label class="field-label">Publication date
-          <input id="triageTenderPubDate" type="date" required value="2026-09-27">
+          <input id="triageTenderPubDate" type="date" required>
         </label>
         <label class="field-label">Closing / deadline date
-          <input id="triageTenderCloseDate" type="date" required value="2026-09-30">
+          <input id="triageTenderCloseDate" type="date" required>
         </label>
         <div class="full case-actions">
-          <button type="submit" class="minor btn-primary" id="triageTenderSubmit">Run 4-pillar XAI tender screen</button>
+          <button type="submit" class="minor btn-primary" id="triageTenderSubmit">Check tender</button>
           <button type="button" class="minor" id="triageTenderReset">Reset</button>
         </div>
       </form>
@@ -527,7 +798,7 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
           <input id="triageAwardTitle" type="text" required placeholder="e.g. Supply and Delivery of Diesel Fuel for City Engineering">
         </label>
         <div class="full">
-          <label class="field-label">Awardee / supplier name (Tagum history lookup)
+          <label class="field-label">Supplier name (matches past Tagum awards)
             <input id="triageAwardVendor" type="text" list="triageVendorList" required placeholder="Start typing a Tagum supplier or new vendor">
           </label>
           <datalist id="triageVendorList"></datalist>
@@ -537,22 +808,22 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
           <select id="triageAwardCategory"></select>
         </label>
         <label class="field-label">Contract amount (PHP)
-          <input id="triageAwardAmount" type="number" min="1" step="any" required value="1850000">
+          <input id="triageAwardAmount" type="number" min="1" step="any" required>
         </label>
         <label class="field-label">Award date
-          <input id="triageAwardDate" type="date" required value="2025-09-28">
+          <input id="triageAwardDate" type="date" required>
         </label>
         <label class="field-label">Optional linked ABC (PHP)
-          <input id="triageAwardAbc" type="number" min="0" step="any" placeholder="For ABC tightness check">
+          <input id="triageAwardAbc" type="number" min="0" step="any" placeholder="Enter only if confirmed">
         </label>
         <label class="field-label">Optional procurement mode
           <select id="triageAwardMode"><option value="">Unspecified / archive award</option></select>
         </label>
-        <label class="field-label">30-day same-category burst (optional override)
+        <label class="field-label" id="triageFictionalBurst" hidden>Invented 30-day award count (fictional only)
           <input id="triageAwardBurstOverride" type="number" min="0" max="200" step="1" placeholder="Auto from Tagum history">
         </label>
         <div class="full case-actions">
-          <button type="submit" class="minor btn-primary" id="triageAwardSubmit">Run 4-pillar XAI award screen</button>
+          <button type="submit" class="minor btn-primary" id="triageAwardSubmit">Check award</button>
           <button type="button" class="minor" id="triageAwardReset">Reset</button>
         </div>
       </form>
@@ -560,7 +831,7 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
     </section>
 
     <section class="card" id="triageResult" aria-label="Live XAI diagnostic report">
-      <div class="empty-state"><h3>Preparing XAI triage workspace…</h3><p>Loading Tagum historical baselines and dual isolation forest thresholds.</p></div>
+      <div class="empty-state"><h3>No result yet</h3><p>Enter a draft or choose a practice example. Scoring requires the local app.</p></div>
     </section>
   </div>
 </section>
@@ -571,7 +842,7 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
     <div class="xai-section-head">
       <div>
         <h2>2D oblique vs. axis-aligned anomaly decision surface</h2>
-        <p class="sub">Compare how Extended Isolation Forest (oblique hyperplanes + ExIFFI) eliminates axis-aligned artifacts and isolates correlated anomalies across Tagum records.</p>
+        <p class="sub">Compare how the two forests behave across selected feature pairs. A 2D slice fixes other features and is not a finding.</p>
       </div>
       <span class="pill indigo" id="surfacePairBadge"></span>
     </div>
@@ -589,19 +860,19 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
         <select id="surfaceView">
           <option value="eif">Extended Isolation Forest (Oblique)</option>
           <option value="if">Standard Isolation Forest (Axis-Aligned)</option>
-          <option value="diff">Oblique Advantage (EIF − IF)</option>
+          <option value="diff">Model score difference (EIF − IF)</option>
         </select>
       </label>
     </div>
     <div class="surface-layout">
       <div class="surface-canvas-wrap">
-        <canvas id="surfaceCanvas" tabindex="0" role="img" aria-label="2D anomaly decision surface with Tagum records overlaid"></canvas>
+        <canvas id="surfaceCanvas" role="img" aria-label="2D anomaly decision surface. Use the plotted-record selector to inspect a point."></canvas>
         <div class="surface-legend">
-          <span id="surfaceScaleLabel"><span class="grad-bar score" id="surfaceGradBar"></span>Low risk → 95th-pct cutoff (dashed) → High risk</span>
+          <span id="surfaceScaleLabel"><span class="grad-bar score" id="surfaceGradBar"></span>Lower score → calibration cutoff (dashed) → higher score</span>
           <span><i style="display:inline-block;width:9px;height:9px;border-radius:99px;background:#d96b1f;margin-right:4px"></i>Flagged · <i style="display:inline-block;width:9px;height:9px;border-radius:99px;background:#15756a;margin-right:4px"></i>Within cutoff</span>
         </div>
       </div>
-      <div class="xai-section" style="margin-top:0" id="surfacePointDetail" aria-live="polite"></div>
+      <div><label>Plotted record<select id="surfaceRecordChoice"><option value="">Choose a record</option></select></label><div class="xai-section" id="surfacePointDetail" aria-live="polite"></div></div>
     </div>
   </section>
 
@@ -628,18 +899,18 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
   <section class="card">
     <div class="xai-section-head">
       <div>
-        <h2>Procurement intelligence · Vendor concentration, split-risk bursts &amp; overlaps</h2>
-        <p class="sub">Cross-record patterns supporting COA / BAC audit checks for repeat-award concentration, 30-day contract splitting, and archive-to-official reconciliation.</p>
+        <h2>Supplier and award patterns</h2>
+        <p class="sub">Compare repeat awards and possible matches across sources. Repeated awards alone do not establish contract splitting.</p>
       </div>
     </div>
     <div class="metrics four" id="intelMetrics"></div>
     <div class="methods" role="group" aria-label="Procurement intelligence view">
-      <button type="button" id="intelTabVendors" aria-pressed="true">Vendor concentration watchlist</button>
-      <button type="button" id="intelTabClusters" aria-pressed="false">30-day split-risk clusters</button>
-      <button type="button" id="intelTabOverlaps" aria-pressed="false">Archive-official overlap candidates</button>
+      <button type="button" id="intelTabVendors" aria-pressed="true">Awards by supplier</button>
+      <button type="button" id="intelTabClusters" aria-pressed="false">Repeat awards (30 days)</button>
+      <button type="button" id="intelTabOverlaps" aria-pressed="false">Possible matches across sources</button>
     </div>
     <div class="controls">
-      <label class="search">Filter intelligence rows<input id="intelSearch" type="search" placeholder="Supplier, category, title or record ID"></label>
+      <label class="search">Find a supplier or award<input id="intelSearch" type="search" placeholder="Supplier, category, title or record ID"></label>
       <label id="intelSortWrap">Order<select id="intelSort">
         <option value="flags">Most XAI flags</option>
         <option value="amount">Largest PHP total</option>
@@ -657,6 +928,7 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 
 <!-- TAB 5: INFRASTRUCTURE -->
 <section id="infrastructure" role="tabpanel" aria-labelledby="infrastructure-tab" hidden>
+  <p class="case-note" id="dpwhScoreStatus" role="status" hidden></p>
   <div class="metrics four">
     <div class="metric"><span>DPWH records in view</span><strong id="dpwhTotal"></strong></div>
     <div class="metric"><span>Flagged by DPWH XAI</span><strong id="dpwhFlagCount"></strong></div>
@@ -665,8 +937,8 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
   </div>
   <div class="map-layout">
     <section class="card">
-      <h2>DPWH projects &amp; barangay risk choropleth</h2>
-      <p class="sub">Shade Tagum’s 23 barangays by infrastructure density, XAI anomaly flags, schedule delay, or flood-control links. Select any point or barangay.</p>
+      <h2>DPWH project map</h2>
+      <p class="sub">Select a project or barangay. The map can show project counts, flags, schedule delays or flood-map links.</p>
       <div class="choropleth-bar">
         <label class="field-label">Barangay shading
           <select id="dpwhChoropleth">
@@ -680,14 +952,15 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
       </div>
       <canvas id="map" tabindex="0" role="img" aria-label="Choropleth map of Tagum barangays and DPWH projects. Use the adjacent filters and project table as a full keyboard alternative."></canvas>
       <div class="legend small">
-        <span><i class="amber-dot"></i>XAI flagged project</span>
-        <span><i class="teal-dot"></i>Within cutoff</span>
+        <span id="dpwhFlaggedLegend"><i class="amber-dot"></i>XAI flagged project</span>
+        <span id="dpwhWithinLegend"><i class="teal-dot"></i>Within cutoff</span>
+        <span id="dpwhUnscoredLegend" hidden><i style="background:#768697"></i>Not scored</span>
       </div>
       <div id="mapDetail" class="map-detail small" aria-live="polite"></div>
     </section>
     <section class="card">
       <h2>DPWH project queue</h2>
-      <p class="sub">Schedule variance is actual minus target completion. Select any contract to open its full 4-pillar XAI inspector below.</p>
+      <p class="sub">Select a project to see its dates, score and source. Schedule variance is actual completion minus target completion.</p>
       <div class="controls queue-controls">
         <label class="search">Find a project<input id="dpwhSearch" type="search" placeholder="Contract ID, barangay or project title"></label>
         <label>Barangay<select id="dpwhBarangay"><option value="">All barangays</option><option value="unmapped">Unmapped records</option></select></label>
@@ -728,15 +1001,15 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
     <div class="metric"><span>Total saved reviews</span><strong id="savedTotalCount">0</strong><em>Across award, tender &amp; DPWH</em></div>
   </div>
   <section class="card">
-    <h2>Saved reviews &amp; audit trail</h2>
+    <h2>Saved reviews and history</h2>
     <p class="sub" id="reviewStorage"></p>
 
     <div class="token-bar" id="reviewTokenBox" hidden>
       <h4>Team review access token</h4>
-      <p class="small">Shared deployments with write protection require an access token (<code>X-Review-Token</code>) when saving or importing reviews. Stored in <code>sessionStorage</code> for this tab only.</p>
+      <p class="small">Enter your team's token to open or change saved reviews. This browser tab keeps it for the current session.</p>
       <div class="token-controls">
         <label>Access token
-          <input id="reviewTokenInput" type="password" autocomplete="off" placeholder="Enter BANTAY_REVIEW_TOKEN">
+          <input id="reviewTokenInput" type="password" autocomplete="off" placeholder="Enter team token">
         </label>
         <button class="minor btn-primary" type="button" id="reviewTokenSave">Apply token</button>
         <button class="minor" type="button" id="reviewTokenClear">Clear</button>
@@ -764,9 +1037,9 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
     </div>
 
     <details class="history-panel" id="reviewHistoryPanel" hidden>
-      <summary>Server revision history (immutable audit log)</summary>
+      <summary>Server revision history</summary>
       <div class="actions" style="margin-top:8px;margin-bottom:8px">
-        <span class="small" id="reviewHistoryStatus">Expand to fetch revision log from SQLite store.</span>
+        <span class="small" id="reviewHistoryStatus">Expand to load saved changes.</span>
         <button class="minor" type="button" id="reviewHistoryRefresh">Refresh log</button>
       </div>
       <div class="data-scroll">
@@ -825,7 +1098,7 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 <!-- PRINT-ONLY COA / BAC CASE VERIFICATION DOSSIER -->
 <section id="printDossier" class="print-dossier" aria-label="Printable case verification brief"></section>
 
-<footer><div class="wrap small">Explainable AI decision-support workstation for screening public procurement &amp; infrastructure records. Verify each flag against official BAC, PhilGEPS, DPWH, and COA source documents before reporting an audit finding.</div></footer>
+<footer><div class="wrap small">Scores help decide what to read first. Check the official records before reporting a finding.</div></footer>
 <script id="dataset" type="application/json">__DASHBOARD_DATA__</script>
 <script>
 "use strict";
@@ -849,7 +1122,7 @@ const xaiModes = [
 ];
 
 const awardState = {page:0, month:"", selected:null, method:0, wfMode:"score"};
-const tenderState = {page:0, selected:null, method:0, wfMode:"score"};
+const tenderState = {page:0, selected:null, method:0, wfMode:"score", lens:"if", previousForestFocus:""};
 const projectState = {page:0, selected:null, method:0, wfMode:"score", projectPoints:[], choropleth:"count"};
 const triageState = {kind:"tender", method:0, wfMode:"score", meta:null, liveAvailable:false, lastResult:null};
 const labState = {model:"award", fx:0, fy:2, view:"eif", selectedId:null, globalKind:"award", intelTab:"vendors", intelPage:0, surfaceCache:new Map()};
@@ -902,109 +1175,44 @@ const latHigh = Math.max(...points.map(p => p[1]));
 const categories = Array.from(new Set(data.award.records.map(d => d.category))).sort((a, b) => a.localeCompare(b));
 const tenderModes = Array.from(new Set(data.tender.records.map(d => d.mode_group))).sort((a, b) => a.localeCompare(b));
 
-/* ---------- DEFENSIVE ENRICHMENT & EMPIRICAL FALLBACKS ---------- */
-function ensureDpwhModel() {
-  const projects = data.projects || [];
-  const validAbc = projects.map(p => p.abc_php).filter(v => typeof v === "number" && v > 0).sort((a,b) => a - b);
-  const medianAbc = validAbc.length ? validAbc[Math.floor(validAbc.length / 2)] : 10000000;
-  const brgyCounts = new Map();
-  for (const p of projects) {
-    if (p.barangay) brgyCounts.set(p.barangay, (brgyCounts.get(p.barangay) || 0) + 1);
-  }
-  for (const p of projects) {
-    if (p.planned_duration_days == null) {
-      const s = p.start_date ? Date.parse(p.start_date) : NaN;
-      const t = p.target_end_date ? Date.parse(p.target_end_date) : NaN;
-      p.planned_duration_days = Number.isFinite(s) && Number.isFinite(t) ? Math.max(1, Math.round((t - s) / 86400000)) : 150;
-    }
-    if (p.barangay_project_density == null) {
-      p.barangay_project_density = p.barangay ? (brgyCounts.get(p.barangay) || 1) : 1;
-    }
-  }
-  if (data.dpwh && Array.isArray(data.dpwh.features) && projects.every(p => typeof p.anomaly_score === "number")) {
-    if (!Array.isArray(data.dpwh.records)) data.dpwh.records = projects;
-    return;
-  }
-  const features = [
-    "Cost-to-ABC gap",
-    "Budget vs. Tagum peers",
-    "Schedule variance (days)",
-    "Planned duration (days)",
-    "Barangay project density"
-  ];
-  const rawVecs = projects.map(p => {
-    const ratio = typeof p.cost_abc_ratio === "number" ? p.cost_abc_ratio : 0.995;
-    const gap = Math.abs(ratio - 0.992);
-    const abcLog = Math.log10(Math.max(1000, p.abc_php || medianAbc) / medianAbc);
-    const variance = p.variance_days ?? 0;
-    const dur = p.planned_duration_days || 150;
-    const dens = p.barangay_project_density || 1;
-    return [gap, abcLog, variance, dur, dens];
-  });
-  const medians = [0,1,2,3,4].map(j => {
-    const col = rawVecs.map(v => v[j]).sort((a,b) => a - b);
-    return col[Math.floor(col.length / 2)] || 0;
-  });
-  const iqrs = [0,1,2,3,4].map(j => {
-    const col = rawVecs.map(v => v[j]).sort((a,b) => a - b);
-    const q75 = col[Math.floor(col.length * 0.75)] || 1;
-    const q25 = col[Math.floor(col.length * 0.25)] || 0;
-    return Math.max(Math.abs(q75 - q25), 1e-4);
-  });
-  const treeBase = 10.95;
-  const pathC = DEFAULT_PATH_C;
-  const tempScores = [];
-  const tempExtScores = [];
-  projects.forEach((p, idx) => {
-    const z = rawVecs[idx].map((val, j) => clamp((val - medians[j]) / iqrs[j], -4, 8));
-    const shap = [
-      -(Math.abs(z[0]) * 0.55 - 0.28),
-      -(Math.abs(z[1]) * 0.52 - 0.30),
-      -(Math.max(0, z[2]) * 0.68 - 0.22),
-      -(Math.abs(z[3]) * 0.36 - 0.24),
-      -(Math.abs(z[4]) * 0.28 - 0.20)
-    ];
-    const pathLen = clamp(treeBase + shap.reduce((a,b) => a + b, 0), 3.6, 15.2);
-    const score = Math.pow(2, -pathLen / pathC);
-    const diagBoost = (z[0] > 0.4 && z[2] > 0.8) ? 0.032 : 0;
-    const extScore = clamp(score * 0.98 + diagBoost + 0.01, 0.32, 0.86);
-    p.tree_shap = p.tree_shap || shap.map(v => Number(v.toFixed(6)));
-    p.local_diffi = p.local_diffi || z.map(v => Number((0.02 + Math.abs(v) * 0.028).toFixed(6)));
-    p.exiffi = p.exiffi || z.map((v, j) => Number((3.4 + Math.abs(v) * (j === 2 || j === 0 ? 0.55 : 0.38)).toFixed(6)));
-    p.tree_path_length = p.tree_path_length ?? pathLen;
-    p.anomaly_score = p.anomaly_score ?? score;
-    p.extended_score = p.extended_score ?? extScore;
-    tempScores.push(p.anomaly_score);
-    tempExtScores.push(p.extended_score);
-  });
-  const sortedIf = [...tempScores].sort((a,b) => a - b);
-  const sortedEif = [...tempExtScores].sort((a,b) => a - b);
-  const ifCut = data.dpwh?.cutoffs?.["Isolation Forest"] ?? sortedIf[Math.floor(sortedIf.length * 0.92)] ?? 0.56;
-  const eifCut = data.dpwh?.cutoffs?.["Extended Isolation Forest"] ?? sortedEif[Math.floor(sortedEif.length * 0.92)] ?? 0.57;
-  const byScore = [...projects].sort((a,b) => b.anomaly_score - a.anomaly_score);
-  byScore.forEach((p, idx) => {
-    p.rank = p.rank ?? (idx + 1);
-    p.review = p.review ?? (p.anomaly_score > ifCut);
-    p.extended_review = p.extended_review ?? (p.extended_score > eifCut);
-  });
-  data.dpwh = {
-    features,
-    feature_keys:["cost_abc_gap","abc_peer_log_ratio","variance_days","planned_duration_days","barangay_project_density"],
-    records:projects,
-    tree_base:treeBase,
-    path_c:pathC,
-    cutoffs:{"Isolation Forest":ifCut, "Extended Isolation Forest":eifCut},
-    calibration_review_count:projects.filter(p => p.review).length,
-    metrics:data.dpwh?.metrics || {
-      n_flags:projects.filter(p => p.review).length,
-      n_extended_flags:projects.filter(p => p.extended_review).length,
-      n_both:projects.filter(p => p.review && p.extended_review).length,
-      maximum_shap_error:0
-    },
-    ...(data.dpwh || {})
-  };
+/* ---------- VALIDATE PRECOMPUTED INFRASTRUCTURE SCORING ---------- */
+const DPWH_SCORE_UNAVAILABLE = "No computed infrastructure score in this snapshot.";
+const isDpwhScore = value => Number.isFinite(value) && value >= 0 && value <= 1;
+const isDpwhVector = value => Array.isArray(value) && value.length === 5 && value.every(Number.isFinite);
+
+function readDpwhModel(payload) {
+  const model = payload?.dpwh;
+  if (!Array.isArray(model?.features) || model.features.length !== 5 ||
+      !model.features.every(name => typeof name === "string" && name.trim()) ||
+      !isDpwhScore(model.cutoffs?.["Isolation Forest"]) ||
+      !isDpwhScore(model.cutoffs?.["Extended Isolation Forest"])) return null;
+  return model;
 }
-ensureDpwhModel();
+
+function dpwhRecordHasScore(record, model) {
+  return Boolean(model && isDpwhScore(record?.anomaly_score) &&
+    isDpwhScore(record?.extended_score) && typeof record.review === "boolean" &&
+    typeof record.extended_review === "boolean");
+}
+
+function dpwhRecordHasExplanation(record, model) {
+  if (!dpwhRecordHasScore(record, model)) return false;
+  const diffi = Array.isArray(record.imbalance_diffi) && record.imbalance_diffi.length
+    ? record.imbalance_diffi : record.local_diffi;
+  const vector = Array.isArray(record.feature_vector) && record.feature_vector.length === 5
+    ? record.feature_vector : record.feature_values;
+  return Number.isFinite(model.tree_base) && Number.isFinite(model.path_c) && model.path_c > 0 &&
+    Number.isFinite(record.tree_path_length) &&
+    isDpwhVector(record.tree_shap) && isDpwhVector(record.exiffi) &&
+    isDpwhVector(diffi) && isDpwhVector(vector);
+}
+
+// Deliberately read-only: displayed rows never become new scoring inputs.
+const dpwhModel = readDpwhModel(data);
+const dpwhScoreAvailable = record => dpwhRecordHasScore(record, dpwhModel);
+const dpwhExplanationAvailable = record => dpwhRecordHasExplanation(record, dpwhModel);
+const dpwhHasScores = (data.projects || []).some(dpwhScoreAvailable);
+const dpwhAllScored = dpwhHasScores && (data.projects || []).every(dpwhScoreAvailable);
 
 const recordMaps = {
   award:new Map(data.award.records.map(d => [d.record_id, d])),
@@ -1022,7 +1230,7 @@ for (const d of data.tender.records) {
 }
 
 function modelForKind(kind) {
-  if (kind === "dpwh") return data.dpwh;
+  if (kind === "dpwh") return dpwhModel;
   return data[kind];
 }
 
@@ -1135,253 +1343,40 @@ function getRecordConsensus(d, model) {
 }
 
 function getStatutoryFlags(kind, d) {
-  if (Array.isArray(d.statutory_flags)) {
-    return d.statutory_flags.map(f => ({
-      code:f.code || "RA 12009",
-      title:f.title || "Statutory procurement check",
-      severity:clean(f.severity || "medium"),
-      detail:f.detail || f.description || "",
-      document_to_check:f.document_to_check || f.document || "Official procurement file & BAC resolution"
-    }));
-  }
-  const flags = [];
-  if (kind === "award") {
-    const mode = clean(d.procurement_mode || d.official_procurement_mode || "");
-    const amt = numOr(d.contract_amount, 0);
-    if ((mode.includes("small value") || (!mode && amt >= 900000 && amt <= 2000000)) &&
-        ((amt >= 900000 && amt <= 1000000) || (amt >= 1800000 && amt <= 2050000))) {
-      flags.push({
-        code:"RA 12009 / SVP Ceiling",
-        title:"Near Small Value Procurement threshold ceiling",
-        severity:amt > 1950000 ? "high" : "elevated",
-        detail:money.format(amt) + " sits near the ₱1M (RA 9184 LGU) / ₱2M (RA 12009 NGPA) SVP ceiling where threshold clustering warrants review.",
-        document_to_check:"Annual Procurement Plan (APP), BAC Resolution on Mode of Procurement, and minimum 3 RFQ quotations."
-      });
-    }
-    if (numOr(d.vendor_category_30d, 0) >= 3) {
-      flags.push({
-        code:"RA 9184 Sec. 54.1 / RA 12009",
-        title:"30-day same-vendor category concentration (splitting check)",
-        severity:d.vendor_category_30d >= 6 ? "high" : "elevated",
-        detail:number.format(d.vendor_category_30d) + " prior awards in this category went to the same supplier within 30 calendar days.",
-        document_to_check:"Purchase Requests (PR series), Purchase Orders, and APP consolidation schedule to rule out splitting of requisitions."
-      });
-    }
-    if (d.approved_budget_php && amt > 0) {
-      const ratio = amt / d.approved_budget_php;
-      if (ratio >= 0.995 && ratio <= 1.005) {
-        flags.push({
-          code:"COA Price Audit",
-          title:"Award amount within 0.5% of Approved Budget (ABC)",
-          severity:"elevated",
-          detail:"Award-to-ABC ratio is " + (ratio * 100).toFixed(2) + "% (" + money.format(amt) + " vs " + money.format(d.approved_budget_php) + ").",
-          document_to_check:"Abstract of Bids as Calculated, market canvas / DUPA cost estimate, and number of responsive bidders."
-        });
-      }
-    }
-    if (numOr(d.days_to_quarter_end, 99) <= 5) {
-      flags.push({
-        code:"Allotment Rush",
-        title:"Quarter-end award timing (" + d.days_to_quarter_end + "d before quarter close)",
-        severity:"check",
-        detail:"Awarded in the final 5 calendar days of the fiscal quarter.",
-        document_to_check:"Obligation Request (ObR), Notice of Award timestamp, and Inspection & Acceptance Report (IAR)."
-      });
-    }
-  } else if (kind === "tender") {
-    const mode = clean(d.mode_group || d.procurement_mode || "");
-    const abc = numOr(d.approved_budget_php, 0);
-    const win = numOr(d.notice_window_days, 0);
-    if (mode.includes("public bidding") && win < 7) {
-      flags.push({
-        code:"RA 9184 / RA 12009 Posting",
-        title:"Compressed Public Bidding window (" + win + " calendar days)",
-        severity:"high",
-        detail:"Observed advertisement-to-closing span is shorter than standard competitive bidding posting norms.",
-        document_to_check:"PhilGEPS Posting Certificate, Invitation to Bid, and Supplemental/Bid Bulletins."
-      });
-    } else if (mode.includes("small value") && win < 3) {
-      flags.push({
-        code:"GPPB Annex H",
-        title:"Short SVP solicitation window (" + win + " days)",
-        severity:"high",
-        detail:"RFQ posting window under 3 calendar days.",
-        document_to_check:"PhilGEPS RFQ posting proof and supplier receipt acknowledgments."
-      });
-    }
-    if (mode.includes("small value") && abc >= 1800000) {
-      flags.push({
-        code:"RA 12009 SVP Ceiling",
-        title:abc > 2000000 ? "ABC exceeds ₱2M SVP threshold" : "ABC clustered near ₱2M RA 12009 SVP ceiling",
-        severity:abc > 2000000 ? "high" : "elevated",
-        detail:"Approved budget is " + money.format(abc) + " under Small Value Procurement.",
-        document_to_check:"APP mode authorization, LGU income-class threshold applicability, and scope breakdown."
-      });
-    }
-    if (numOr(d.days_to_quarter_end, 99) <= 5) {
-      flags.push({
-        code:"Quarter-End Posting",
-        title:"Published " + d.days_to_quarter_end + " days before quarter end",
-        severity:"check",
-        detail:"Late-quarter solicitation publication.",
-        document_to_check:"Purchase Request date and allotment validity."
-      });
-    }
-  } else if (kind === "dpwh") {
-    if (numOr(d.variance_days, 0) >= 30) {
-      flags.push({
-        code:"COA Infra Delay Check",
-        title:"Completion reported " + number.format(d.variance_days) + " days after target date",
-        severity:d.variance_days >= 90 ? "high" : "elevated",
-        detail:"Positive schedule variance indicates completion beyond original target end date.",
-        document_to_check:"Approved Time Extensions, Work Suspension/Resumption Orders, SWA, and Liquidated Damages computation."
-      });
-    }
-    if (typeof d.cost_abc_ratio === "number" && d.cost_abc_ratio > 1.0005) {
-      flags.push({
-        code:"Variation Order Check",
-        title:"Final contract cost exceeds initial ABC (" + pct(d.cost_abc_ratio, 2) + ")",
-        severity:"high",
-        detail:"Contract cost (" + money.format(d.contract_cost_php) + ") exceeds published ABC (" + money.format(d.abc_php) + ").",
-        document_to_check:"Approved Variation / Change Orders and COA technical evaluation report."
-      });
-    } else if (typeof d.cost_abc_ratio === "number" && d.cost_abc_ratio >= 0.997) {
-      flags.push({
-        code:"ABC Tightness",
-        title:"Contract cost within 0.3% of ABC (" + pct(d.cost_abc_ratio, 2) + ")",
-        severity:"check",
-        detail:"Minimal bid discount relative to Approved Budget for the Contract.",
-        document_to_check:"Abstract of Bids, Program of Works (POW), and Detailed Unit Price Analysis (DUPA)."
-      });
-    }
-  }
-  return flags;
+  if (!Array.isArray(d.statutory_flags)) return [];
+  return d.statutory_flags.map(f => ({
+    code:f.code || "Document check",
+    title:f.title || "Source verification needed",
+    status:f.status === "not_assessable" ? "Not assessable" : "Review signal",
+    severity:f.status === "not_assessable" ? "neutral" : clean(f.severity || "review"),
+    detail:f.detail || f.description || "",
+    document_to_check:f.document_to_check || f.document || "Official procurement file & BAC resolution"
+  }));
 }
 
 function getCounterfactual(kind, d, model) {
   const cutoff = model.cutoffs["Isolation Forest"];
-  if (d.counterfactual && typeof d.counterfactual === "object") {
-    const cf = d.counterfactual;
-    const changes = Array.isArray(cf.changes) ? cf.changes.map(ch => ({
-      feature:ch.feature || ch.label || ch.key || "Feature",
-      from_display:ch.from_display ?? String(ch.from_val ?? ch.from ?? "—"),
-      to_display:ch.to_display ?? String(ch.to_val ?? ch.to ?? "—"),
-      key:ch.key,
-      to_val:ch.to_val
-    })) : [];
+  const cf = d.sensitivity || d.counterfactual;
+  if (!cf || typeof cf !== "object") {
     return {
-      valid:Boolean(cf.valid ?? (cf.recourse_score != null && cf.recourse_score <= cutoff)),
-      alreadyInlier:!d.review && changes.length === 0,
-      sparsity:cf.sparsity ?? changes.length,
-      original_score:cf.original_score ?? d.anomaly_score,
-      recourse_score:cf.recourse_score ?? d.anomaly_score,
-      cutoff:cf.cutoff ?? cutoff,
-      changes,
-      narrative:cf.narrative || cf.summary || ""
+      valid:false, alreadyInlier:false, changes:[], cutoff, recourse_score:null,
+      narrative:"No counterfactual was computed for this record."
     };
   }
-  if (!d.review) {
-    return {
-      valid:true,
-      alreadyInlier:true,
-      sparsity:0,
-      original_score:d.anomaly_score,
-      recourse_score:d.anomaly_score,
-      cutoff,
-      changes:[],
-      narrative:"Observed record (" + d.anomaly_score.toFixed(4) + ") already sits within the 95th-percentile calibration cutoff (" + cutoff.toFixed(4) + ")."
-    };
-  }
-  if (kind === "award" && d.scenario?.closest) {
-    return {
-      valid:true,
-      alreadyInlier:false,
-      sparsity:1,
-      original_score:d.anomaly_score,
-      recourse_score:d.scenario.closest.score,
-      cutoff,
-      changes:[{
-        feature:"Contract amount",
-        key:"contract_amount",
-        from_display:money.format(d.contract_amount),
-        to_display:money.format(d.scenario.closest.amount),
-        to_val:d.scenario.closest.amount
-      }],
-      narrative:"Holding supplier history and timing fixed, a contract amount near " + money.format(d.scenario.closest.amount) + " brings the Isolation Forest score to " + d.scenario.closest.score.toFixed(4) + " (within cutoff)."
-    };
-  }
-  if (kind === "tender" && d.scenario?.closest) {
-    return {
-      valid:true,
-      alreadyInlier:false,
-      sparsity:1,
-      original_score:d.anomaly_score,
-      recourse_score:d.scenario.closest.score,
-      cutoff,
-      changes:[{
-        feature:"Bid window",
-        key:"notice_window_days",
-        from_display:number.format(d.notice_window_days) + " days",
-        to_display:number.format(d.scenario.closest.days) + " days",
-        to_val:d.scenario.closest.days
-      }],
-      narrative:"Extending or aligning the solicitation window to " + number.format(d.scenario.closest.days) + " days moves the score to " + d.scenario.closest.score.toFixed(4) + " (within cutoff)."
-    };
-  }
-  if (kind === "award") {
-    const changes = [];
-    if (d.peer_median_php && Math.abs(Math.log10(d.contract_amount / d.peer_median_php)) > 0.35) {
-      changes.push({feature:"Contract amount", key:"contract_amount", from_display:money.format(d.contract_amount), to_display:money.format(d.peer_median_php), to_val:d.peer_median_php});
-    }
-    if (numOr(d.vendor_category_30d, 0) >= 3) {
-      changes.push({feature:"30-day vendor category awards", key:"vendor_category_30d", from_display:number.format(d.vendor_category_30d) + " awards", to_display:"0–1 awards", to_val:1});
-    }
-    if (numOr(d.vendor_share_pct, 0) >= 4) {
-      changes.push({feature:"Vendor 365-day share", key:"vendor_share_pct", from_display:d.vendor_share_pct.toFixed(2) + "%", to_display:"1.00%", to_val:1});
-    }
-    return {
-      valid:false,
-      alreadyInlier:false,
-      sparsity:changes.length || 2,
-      original_score:d.anomaly_score,
-      recourse_score:d.scenario?.points?.length ? Math.min(...d.scenario.points.map(p => p.score)) : cutoff,
-      cutoff,
-      changes,
-      narrative:"Single-feature amount adjustment alone stays above cutoff because multiple procurement drivers interact. Use the multi-feature simulator below to test combined changes."
-    };
-  }
-  if (kind === "tender") {
-    const changes = [
-      {feature:"Approved budget (ABC)", key:"approved_budget_php", from_display:money.format(d.approved_budget_php), to_display:money.format(d.budget_peer_median_php || d.approved_budget_php), to_val:d.budget_peer_median_php},
-      {feature:"Bid window", key:"notice_window_days", from_display:number.format(d.notice_window_days) + " days", to_display:number.format(d.window_peer_median_days || 14) + " days", to_val:d.window_peer_median_days || 14}
-    ];
-    return {
-      valid:false,
-      alreadyInlier:false,
-      sparsity:2,
-      original_score:d.anomaly_score,
-      recourse_score:d.scenario?.points?.length ? Math.min(...d.scenario.points.map(p => p.score)) : cutoff,
-      cutoff,
-      changes,
-      narrative:"Changing bid window alone does not cross below cutoff due to budget scale or rare mode/classification share. Compare against peer benchmarks below."
-    };
-  }
-  const dpwhChanges = [];
-  if (numOr(d.variance_days, 0) > 10) {
-    dpwhChanges.push({feature:"Schedule variance", key:"variance_days", from_display:signed(d.variance_days, 0) + " days", to_display:"0 days (on target)", to_val:0});
-  }
-  if (typeof d.cost_abc_ratio === "number" && Math.abs(d.cost_abc_ratio - 0.985) > 0.012) {
-    dpwhChanges.push({feature:"Cost / ABC ratio", key:"cost_abc_ratio", from_display:pct(d.cost_abc_ratio, 2), to_display:"98.50%", to_val:0.985});
-  }
+  const changes = Array.isArray(cf.changes) ? cf.changes.map(ch => ({
+    feature:ch.feature || ch.label || ch.key || "Feature",
+    from_display:ch.from_display ?? String(ch.from_val ?? ch.from ?? "—"),
+    to_display:ch.to_display ?? String(ch.to_val ?? ch.to ?? "—"),
+  })) : [];
+  const computedScore = Number.isFinite(cf.recourse_score) ? cf.recourse_score : null;
   return {
-    valid:true,
-    alreadyInlier:false,
-    sparsity:dpwhChanges.length || 1,
-    original_score:d.anomaly_score,
-    recourse_score:cutoff * 0.96,
-    cutoff,
-    changes:dpwhChanges,
-    narrative:"On-schedule completion and typical competitive bid discounting bring this infrastructure contract into the Tagum DPWH inlier range."
+    valid:cf.valid === true && computedScore !== null && computedScore <= cutoff && changes.length > 0,
+    alreadyInlier:!d.review && !d.extended_review && changes.length === 0 && computedScore !== null && computedScore <= cutoff,
+    sparsity:cf.sparsity ?? changes.length,
+    cutoff, changes, recourse_score:computedScore,
+    narrative:computedScore !== null
+      ? (cf.narrative || cf.summary || "Computed model sensitivity only; not a procurement recommendation.")
+      : "No counterfactual score was computed for this record."
   };
 }
 
@@ -1505,7 +1500,7 @@ function drawDualForestCard(container, d, model) {
 
 function drawVerificationAndStatutory(container, kind, d, model, inputs) {
   const box = node("div", "", "source-card verification-guide");
-  box.append(node("h3", "What to verify first & statutory procurement checks"));
+  box.append(node("h3", "What to verify first"));
   const shap = d.tree_shap || [0,0,0,0,0];
   const strongest = Math.min(...shap);
   const topIdx = shap.indexOf(strongest);
@@ -1534,17 +1529,17 @@ function drawVerificationAndStatutory(container, kind, d, model, inputs) {
       const head = node("div", "", "statutory-head");
       const sevTone = flag.severity === "high" ? "crimson" : (flag.severity === "elevated" || flag.severity === "review") ? "amber" : "neutral";
       head.append(
-        node("span", flag.code, "pill " + sevTone),
+        node("span", flag.status, "pill " + sevTone),
         node("strong", flag.title)
       );
       const docLine = node("p", "", "statutory-doc");
       docLine.append(node("strong", "Document to inspect: "), document.createTextNode(flag.document_to_check));
-      card.append(head, node("p", flag.detail, "small"), docLine);
+      card.append(head, node("p", flag.code + " · " + flag.detail, "small"), docLine);
       list.append(card);
     }
     box.append(list);
   } else {
-    box.append(node("p", "No RA 12009 / GPPB threshold rules triggered on published summary fields; rely on peer benchmarks and source documents.", "small"));
+    box.append(node("p", "No document-check signal was reported. This is not a compliance decision.", "small"));
   }
   container.append(box);
 }
@@ -1744,61 +1739,25 @@ function drawFourModeAttribution(container, d, model, state, inputContexts) {
   container.append(panel);
 }
 
-function estimateClientWhatIfScore(kind, d, model, overrides) {
-  const origVec = featureVectorForRecord(kind, d);
-  const nextVec = [...origVec];
-  if (kind === "award") {
-    const med = Math.max(1, d.peer_median_php || d.contract_amount || 1);
-    if (overrides.contract_amount != null) nextVec[0] = Math.log10(Math.max(1, overrides.contract_amount) / med);
-    if (overrides.vendor_share_pct != null) nextVec[1] = overrides.vendor_share_pct;
-    if (overrides.vendor_category_30d != null) nextVec[2] = overrides.vendor_category_30d;
-  } else if (kind === "tender") {
-    const bMed = Math.max(1, d.budget_peer_median_php || d.approved_budget_php || 1);
-    const wMed = Math.max(1, d.window_peer_median_days || d.notice_window_days || 7);
-    if (overrides.approved_budget_php != null) nextVec[0] = Math.log10(Math.max(1, overrides.approved_budget_php) / bMed);
-    if (overrides.notice_window_days != null) nextVec[1] = Math.log10(Math.max(1, overrides.notice_window_days) / wMed);
-  } else {
-    if (overrides.cost_abc_ratio != null) nextVec[0] = overrides.cost_abc_ratio;
-    if (overrides.variance_days != null) nextVec[2] = overrides.variance_days;
-  }
-  const pool = kind === "dpwh" ? (data.projects || []) : (data[kind]?.records || []);
-  const scales = [0.6, 3.0, 4.0, 25.0, 60.0];
-  let wSum = 0, ifSum = 0, eifSum = 0;
-  for (const peer of pool) {
-    const pv = featureVectorForRecord(kind, peer);
-    let dist2 = 0;
-    for (let j = 0; j < 5; j++) dist2 += Math.pow((nextVec[j] - pv[j]) / (scales[j] || 1), 2);
-    const w = 1 / (0.08 + dist2);
-    wSum += w;
-    ifSum += w * peer.anomaly_score;
-    eifSum += w * peer.extended_score;
-  }
-  return {
-    anomaly_score:wSum ? ifSum / wSum : d.anomaly_score,
-    extended_score:wSum ? eifSum / wSum : d.extended_score,
-    empirical:true
-  };
-}
-
 function drawRecourseAndWhatIf(container, kind, d, model, scenarioConfig, options = {}) {
   const panel = node("div", "", "xai-section");
   const cf = getCounterfactual(kind, d, model);
   const head = node("div", "", "xai-section-head");
-  head.append(node("h3", "Counterfactual recourse & multi-feature what-if"));
+  head.append(node("h3", "Model sensitivity & multi-feature what-if"));
   const pills = node("div", "", "pill-row");
   if (cf.alreadyInlier) {
     pills.append(node("span", "Already within cutoff", "pill teal"));
   } else if (cf.valid) {
-    pills.append(node("span", "Valid recourse found", "pill teal"));
+    pills.append(node("span", "Computed IF cutoff crossing", "pill teal"));
     if (cf.sparsity) pills.append(node("span", "Sparsity: " + cf.sparsity + (cf.sparsity === 1 ? " feature" : " features"), "pill neutral"));
   } else {
-    pills.append(node("span", "Multi-driver anomaly", "pill amber"));
+    pills.append(node("span", cf.recourse_score === null ? "Not computed" : "No verified crossing", "pill neutral"));
   }
   head.append(pills);
   panel.append(head);
 
   const rBox = node("div", "", "recourse-box" + (!cf.valid && !cf.alreadyInlier ? " partial" : ""));
-  rBox.append(node("p", cf.narrative, "small"));
+  rBox.append(node("p", cf.narrative, "small"), node("p", "Model sensitivity only. This does not recommend changing an official record or authorize a procurement decision.", "small"));
   if (cf.changes.length) {
     const chList = node("div", "", "recourse-changes");
     for (const ch of cf.changes) {
@@ -1828,18 +1787,22 @@ function drawRecourseAndWhatIf(container, kind, d, model, scenarioConfig, option
     return;
   }
 
+  if (!serverReviewMode) {
+    panel.append(node("p", "A running local engine is required for new what-if scores.", "small"));
+    container.append(panel);
+    return;
+  }
+
   const simWrap = node("div", "", "whatif-grid");
   const simHead = node("div", "", "xai-section-head");
   simHead.append(
-    node("h4", serverReviewMode ? "Interactive multi-feature sensitivity simulator" : "Interactive empirical sensitivity simulator"),
-    node("span", serverReviewMode ? "Live forest re-scoring" : "Offline k-NN peer estimate", "pill neutral")
+    node("h4", "Interactive sensitivity simulator"),
+    node("span", "Live forest computation", "pill neutral")
   );
   simWrap.append(simHead);
 
   const sliderSpecs = kind === "award" ? [
-    {key:"contract_amount", label:"Contract amount (PHP)", min:Math.max(5000, Math.round((d.peer_median_php || 50000) * 0.15)), max:Math.max(Math.round(d.contract_amount * 1.4), Math.round((d.peer_median_php || 100000) * 4)), step:1000, initial:Math.round(d.contract_amount), fmt:v => money.format(v)},
-    {key:"vendor_category_30d", label:"30-day same-category vendor awards", min:0, max:Math.max(20, (d.vendor_category_30d || 0) + 4), step:1, initial:numOr(d.vendor_category_30d, 0), fmt:v => number.format(v) + " awards"},
-    {key:"vendor_share_pct", label:"Vendor 365-day award share (%)", min:0, max:Math.max(25, Math.ceil((d.vendor_share_pct || 0) + 5)), step:0.25, initial:Number(numOr(d.vendor_share_pct, 0).toFixed(2)), fmt:v => Number(v).toFixed(2) + "%"}
+    {key:"contract_amount", label:"Contract amount (PHP)", min:Math.max(1, Math.min(d.contract_amount, Math.round((d.peer_median_php || 50000) * 0.15))), max:Math.max(Math.round(d.contract_amount * 1.4), Math.round((d.peer_median_php || 100000) * 4)), step:"any", initial:d.contract_amount, fmt:v => money.format(v)}
   ] : kind === "tender" ? [
     {key:"approved_budget_php", label:"Approved budget — ABC (PHP)", min:Math.max(10000, Math.round((d.budget_peer_median_php || 100000) * 0.15)), max:Math.max(Math.round(d.approved_budget_php * 1.4), Math.round((d.budget_peer_median_php || 500000) * 4)), step:5000, initial:Math.round(d.approved_budget_php), fmt:v => money.format(v)},
     {key:"notice_window_days", label:"Bid solicitation window (days)", min:1, max:Math.max(45, (d.notice_window_days || 7) + 10), step:1, initial:numOr(d.notice_window_days, 7), fmt:v => number.format(v) + " days"}
@@ -1878,21 +1841,19 @@ function drawRecourseAndWhatIf(container, kind, d, model, scenarioConfig, option
 
   let timer = null;
   let reqToken = 0;
-  const paintReadout = (ifScore, eifScore, isEmpirical = false) => {
+  const paintReadout = (ifScore, eifScore, observed = false) => {
     const ifCut = model.cutoffs["Isolation Forest"];
     const eifCut = model.cutoffs["Extended Isolation Forest"];
     const ifDelta = ifScore - d.anomaly_score;
     readout.replaceChildren(
-      node("strong", "Simulated IF: " + ifScore.toFixed(4)),
+      node("strong", (observed ? "Observed IF: " : "Simulated IF: ") + ifScore.toFixed(4)),
       document.createTextNode(" (" + signed(ifDelta, 4) + " vs observed) · "),
       node("span", ifScore > ifCut ? "Above IF cutoff" : "Within IF cutoff", "pill " + (ifScore > ifCut ? "amber" : "teal")),
       document.createTextNode("   |   "),
       node("strong", "EIF: " + eifScore.toFixed(4) + " "),
       node("span", eifScore > eifCut ? "Above EIF cutoff" : "Within EIF cutoff", "pill " + (eifScore > eifCut ? "amber" : "teal"))
     );
-    if (isEmpirical && serverReviewMode) {
-      readout.append(node("div", "Estimated via local peer kernel (live /api/xai/whatif unavailable).", "small"));
-    }
+
   };
 
   const evaluateOverrides = () => {
@@ -1904,17 +1865,17 @@ function drawRecourseAndWhatIf(container, kind, d, model, scenarioConfig, option
       overrides[k] = v;
       if (Math.abs(v - spec.initial) > 1e-6) changed = true;
     }
-    if (!changed) {
-      paintReadout(d.anomaly_score, d.extended_score, false);
-      return;
-    }
-    if (!serverReviewMode || !recordId) {
-      const est = estimateClientWhatIfScore(kind, d, model, overrides);
-      paintReadout(est.anomaly_score, est.extended_score, true);
-      return;
-    }
     clearTimeout(timer);
     const myReq = ++reqToken;
+    if (!changed) {
+      paintReadout(d.anomaly_score, d.extended_score, true);
+      return;
+    }
+    if (!recordId) {
+      readout.textContent = "No stable record ID; no simulation was computed.";
+      return;
+    }
+    readout.textContent = "Computing simulated scores…";
     timer = setTimeout(async () => {
       try {
         const res = await fetch("/api/xai/whatif", {
@@ -1925,26 +1886,28 @@ function drawRecourseAndWhatIf(container, kind, d, model, scenarioConfig, option
         if (!res.ok) throw new Error("whatif status " + res.status);
         const payload = await res.json();
         if (myReq !== reqToken) return;
-        const ifS = numOr(payload.anomaly_score ?? payload.scores?.isolation_forest, d.anomaly_score);
-        const eifS = numOr(payload.extended_score ?? payload.scores?.extended_forest, d.extended_score);
+        const ifS = payload.anomaly_score ?? payload.scores?.isolation_forest;
+        const eifS = payload.extended_score ?? payload.scores?.extended_forest;
+        if (![ifS, eifS].every(Number.isFinite)) throw new Error("Missing computed scores");
         paintReadout(ifS, eifS, false);
       } catch {
         if (myReq !== reqToken) return;
-        const est = estimateClientWhatIfScore(kind, d, model, overrides);
-        paintReadout(est.anomaly_score, est.extended_score, true);
+        readout.textContent = "No simulated score was computed. Retry with supported values when the local engine is available.";
       }
     }, 140);
   };
 
   for (const {input} of controls.values()) input.addEventListener("input", evaluateOverrides);
   resetBtn.onclick = () => {
+    clearTimeout(timer);
+    reqToken += 1;
     for (const {spec, input, valText} of controls.values()) {
       input.value = spec.initial;
       valText.textContent = spec.fmt(spec.initial);
     }
-    paintReadout(d.anomaly_score, d.extended_score, false);
+    paintReadout(d.anomaly_score, d.extended_score, true);
   };
-  paintReadout(d.anomaly_score, d.extended_score, false);
+  paintReadout(d.anomaly_score, d.extended_score, true);
   panel.append(simWrap);
   container.append(panel);
 }
@@ -2069,11 +2032,412 @@ function drawPeerComparators(container, kind, d) {
   container.append(box);
 }
 
-/* ---------- PRINTABLE COA / BAC CASE VERIFICATION DOSSIER ---------- */
+/* ---------- EVIDENCE WORKSPACE AND PRINT ---------- */
+const evidencePackets = Array.isArray(data.evidence_cases) ? data.evidence_cases : [];
+let selectedEvidence = evidencePackets[0] || null;
+let explicitPrint = null;
+
+function evidenceSource(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function evidenceTime(value) {
+  if (typeof value !== "string" || !/T/.test(value) || !/(Z|[+-]\d\d:\d\d)$/.test(value)) return value;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return value;
+  return new Intl.DateTimeFormat("en-PH", {
+    dateStyle:"long", timeStyle:"short", timeZone:"Asia/Manila"
+  }).format(ms) + " (PHT)";
+}
+
+function requestPrint(render) {
+  explicitPrint = render;
+  render();
+  window.print();
+}
+
+window.addEventListener("beforeprint", () => {
+  if (explicitPrint) {
+    explicitPrint();
+    return;
+  }
+  const brief = id("printDossier");
+  brief.replaceChildren();
+  if (!id("evidence").hidden && selectedEvidence) {
+    drawEvidenceReport(brief, selectedEvidence, true);
+  } else {
+    brief.append(node("h1", "Bantay-Kontrata"), node("p", "To export a specific result, use the Print button in its case view."));
+  }
+});
+window.addEventListener("afterprint", () => {
+  explicitPrint = null;
+  id("printDossier").replaceChildren();
+});
+
+/* ---------- BROWSER-ONLY EVIDENCE WORKSHEET ---------- */
+const evidenceDispositions = new Map([
+  ["explained", "Explained by records"],
+  ["needs_documents", "Needs documents"],
+  ["refer", "Refer for human review"]
+]);
+
+function worksheetReferences(packet) {
+  const dates = Array.isArray(packet.timeline) ? packet.timeline : [];
+  const lots = Array.isArray(packet.lot_budgets) ? packet.lot_budgets : [];
+  return [
+    ...dates.map((row, index) => ["event:" + index, row.label]),
+    ...lots.map((row, index) => ["lot:" + index, row.label]),
+  ];
+}
+
+function normalizeEvidenceDecision(value, references) {
+  if (!value || !evidenceDispositions.has(value.disposition) || typeof value.question !== "string") return null;
+  const question = value.question.trim();
+  const allowed = new Set(references.map(([key]) => key));
+  const selected = Array.isArray(value.selected) ? [...new Set(value.selected.filter(key => allowed.has(key)))] : [];
+  if (!question || question.length > 600 || (value.disposition === "explained" && !selected.length)) return null;
+  return {disposition:value.disposition, question, selected};
+}
+
+function worksheetKey(snapshot, packetId) {
+  if (!snapshot || !packetId) return null;
+  return "bantay-evidence-worksheet:v1:" + encodeURIComponent(snapshot) + ":" + encodeURIComponent(packetId);
+}
+
+function buildEvidenceWorksheetStore(persistenceAllowed, resolveStorage) {
+  const volatile = new Map();
+  const browserStorage = () => {
+    try {
+      return persistenceAllowed ? resolveStorage() : null;
+    } catch {
+      return null;
+    }
+  };
+
+  return {
+    read(key, references) {
+      if (volatile.has(key)) return {decision:volatile.get(key), mode:"tab"};
+      const storage = key && browserStorage();
+      if (!storage) return {decision:null, mode:"tab"};
+      try {
+        return {decision:normalizeEvidenceDecision(JSON.parse(storage.getItem(key)), references), mode:"browser"};
+      } catch {
+        return {decision:null, mode:"tab"};
+      }
+    },
+    save(key, decision) {
+      const storage = key && browserStorage();
+      if (storage) {
+        try {
+          storage.setItem(key, JSON.stringify(decision));
+          volatile.delete(key);
+          return "browser";
+        } catch { /* storage is denied or full; retain only in this page */ }
+      }
+      volatile.set(key, decision);
+      return "tab";
+    },
+    clear(key) {
+      const storage = key && browserStorage();
+      if (storage) {
+        try {
+          storage.removeItem(key);
+          volatile.delete(key);
+          return "browser";
+        } catch {
+          volatile.set(key, null);
+          return "not_removed";
+        }
+      }
+      volatile.set(key, null);
+      return "tab";
+    },
+  };
+}
+
+const worksheetMode = document.documentElement.dataset.reviewMode;
+const worksheetStore = buildEvidenceWorksheetStore(
+  worksheetMode !== "demo" && ["http:", "https:"].includes(window.location.protocol),
+  () => window.localStorage
+);
+
+const fallbackWorksheetStore = buildEvidenceWorksheetStore(false, () => null);
+
+function drawEvidenceWorksheet(container, packet) {
+  const section = node("section", "", "evidence-section");
+  const title = node("h4", "My review disposition");
+  title.id = "evidenceWorksheetTitle";
+  section.setAttribute("aria-labelledby", title.id);
+  const storageNote = node("p", "", "small");
+  const status = node("p", "", "small review-feedback");
+  status.setAttribute("role", "status");
+  status.id = "evidenceWorksheetStatus";
+  const refs = worksheetReferences(packet);
+  const allowedKey = worksheetKey(data.snapshot_id, packet.id);
+  const key = allowedKey || "tab:" + packet.id;
+  const currentStore = allowedKey ? worksheetStore : fallbackWorksheetStore;
+  const stored = currentStore.read(key, refs);
+  const form = node("form", "", "form-grid");
+  form.id = "evidenceWorksheetForm";
+  const dispositionLabel = node("label", "Disposition", "full field-label");
+  const disposition = node("select");
+  disposition.id = "evidenceDisposition";
+  disposition.required = true;
+  disposition.setAttribute("aria-describedby", status.id);
+  option(disposition, "Choose a disposition", "");
+  for (const [value, label] of evidenceDispositions) option(disposition, label, value);
+  disposition.querySelector('option[value="explained"]').disabled = !refs.length;
+  disposition.value = stored.decision?.disposition || "";
+  dispositionLabel.append(disposition);
+
+  const referenceBox = node("fieldset", "", "full");
+  referenceBox.append(node("legend", "Source observations used"));
+  const checks = new Map();
+  for (const [id, label] of refs) {
+    const wrapper = node("label", "", "check evidence-check");
+    const check = node("input");
+    check.type = "checkbox";
+    check.checked = stored.decision?.selected?.includes(id) || false;
+    checks.set(id, check);
+    wrapper.append(check, node("span", label));
+    referenceBox.append(wrapper);
+  }
+  if (!refs.length) referenceBox.append(node("p", "No source observations in this packet. It cannot be marked explained.", "small"));
+
+  const questionLabel = node("label", "Reason or question for the next reviewer", "full field-label");
+  const question = node("textarea");
+  question.id = "evidenceQuestion";
+  question.required = true;
+  question.maxLength = 600;
+  question.rows = 3;
+  question.value = stored.decision?.question || "";
+  questionLabel.append(question);
+
+  const actions = node("div", "", "full case-actions");
+  const save = node("button", "Save disposition", "minor btn-primary");
+  save.type = "submit";
+  const clear = node("button", "Clear this worksheet", "minor");
+  clear.type = "button";
+  actions.append(save, clear);
+  const setStorageNote = mode => {
+    storageNote.textContent = mode === "browser"
+      ? "Saved in this browser only. Not included in the printed brief."
+      : "Tab only. Reloading or closing clears notes. Not printed.";
+  };
+  setStorageNote(stored.mode);
+  if (stored.decision) status.textContent = "Saved disposition: " + evidenceDispositions.get(stored.decision.disposition) + ".";
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const selected = [...checks].filter(([, input]) => input.checked).map(([id]) => id);
+    const decision = normalizeEvidenceDecision({disposition:disposition.value, question:question.value, selected}, refs);
+    if (!decision) {
+      if (disposition.value === "explained" && !selected.length) {
+        status.textContent = "Choose at least one source observation before marking the case explained.";
+        checks.values().next().value?.focus();
+      } else {
+        status.textContent = "Add a disposition and a reason or question before saving.";
+        question.focus();
+      }
+      return;
+    }
+    const mode = currentStore.save(key, decision);
+    setStorageNote(mode);
+    status.textContent = mode === "browser" ? "Saved in this browser." : "Saved for this tab only. It will not survive reload.";
+  });
+  clear.onclick = () => {
+    const mode = currentStore.clear(key);
+    disposition.value = "";
+    question.value = "";
+    for (const [, input] of checks) input.checked = false;
+    setStorageNote(mode);
+    status.textContent = mode === "not_removed"
+      ? "Cleared in this tab. Browser storage could not remove the previous saved copy."
+      : mode === "browser" ? "Worksheet cleared from this browser." : "Worksheet cleared from this tab.";
+    disposition.focus();
+  };
+  form.append(dispositionLabel, referenceBox, questionLabel, actions, status);
+  section.append(title, storageNote, form);
+  container.append(section);
+}
+
+function briefFacts(container, title, rows, display) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const section = node("section", "", "brief-section");
+  section.append(node("h4", title));
+  const list = node("dl", "", "brief-facts");
+  for (const row of rows) {
+    const fact = node("div");
+    fact.append(node("dt", row.label), node("dd", display(row)));
+    list.append(fact);
+  }
+  section.append(list);
+  container.append(section);
+}
+
+function drawEvidenceView(container, packet) {
+  container.replaceChildren();
+  const isFictional = packet.source_type === "synthetic_example";
+  const documented = packet.evidence_outcome === "documented_discrepancy";
+  const deadlineCase = packet.id === "tagum-11424537" && documented && !isFictional;
+  const status = documented ? "Source discrepancy documented" : "Unresolved · insufficient evidence";
+  const heading = node("h3", packet.title);
+  heading.tabIndex = -1;
+  const header = node("div", "", "brief-header");
+  const name = node("div");
+  name.append(heading, node("p", isFictional ? FICTIONAL_NOTICE
+    : (packet.official_reference ? "PhilGEPS notice " + packet.official_reference + " · " : "") + "Evidence only", "case-code"));
+  const actions = node("div", "", "brief-actions");
+  const url = !isFictional && evidenceSource(packet.source_url);
+  if (url) {
+    const link = externalLink("Open official notice", url);
+    link.classList.add("minor", "btn-primary");
+    actions.append(link);
+  }
+  const printButton = node("button", "Print brief", "minor");
+  printButton.type = "button";
+  printButton.setAttribute("aria-label", "Print / save evidence brief");
+  printButton.onclick = () => requestPrint(() => drawEvidenceReport(id("printDossier"), packet, true));
+  actions.append(printButton);
+  header.append(name, actions);
+  container.append(header);
+  const callout = node("div", "", "brief-callout");
+  callout.append(node("strong", status), node("p", isFictional ? "Training case. No verified source or score."
+    : deadlineCase ? "The portal close matches bid opening, not the submission deadline." : packet.summary));
+  container.append(callout);
+  if (!isFictional) {
+    briefFacts(container, "Key dates", packet.timeline, row => evidenceTime(row.value));
+    briefFacts(container, "Posted lot budgets", packet.lot_budgets,
+      row => Number.isFinite(row.amount_php) ? money.format(row.amount_php) : "Not stated");
+  }
+  const next = node("section", "", "brief-next");
+  next.append(node("h4", "Next check"), node("p", deadlineCase
+    ? "Check the signed invitation, bid bulletins, and lot-level award documents."
+    : packet.reviewer_prompt));
+  container.append(next);
+  const details = node("details", "", "brief-details");
+  details.append(node("summary", "Source notes and limits"));
+  const detailed = node("div");
+  drawEvidenceReport(detailed, packet, true);
+  detailed.querySelector("h1")?.remove();
+  detailed.querySelector(".evidence-kicker")?.remove();
+  details.append(detailed);
+  container.append(details);
+  const worksheet = node("details", "", "brief-details");
+  worksheet.append(node("summary", "Add a review note"));
+  drawEvidenceWorksheet(worksheet, packet);
+  container.append(worksheet);
+  return heading;
+}
+
+function drawEvidenceReport(container, packet, print = false) {
+  if (!print) return drawEvidenceView(container, packet);
+  container.replaceChildren();
+  const isFictional = packet.source_type === "synthetic_example";
+  const status = packet.evidence_outcome === "documented_discrepancy" ? "Source discrepancy documented" : "Unresolved · insufficient evidence";
+  const heading = node(print ? "h1" : "h3", packet.title);
+  heading.tabIndex = -1;
+  container.append(node("p", isFictional ? FICTIONAL_NOTICE : "PUBLIC NOTICE · DOCUMENT COMPARISON", "evidence-kicker"), heading);
+  const intro = node("div", "", print ? "dossier-box" : "source-card");
+  intro.append(
+    node("strong", status),
+    node("p", packet.summary),
+    node("p", "Scoring mode: evidence only. No model score was computed for this brief.", "evidence-score-note"),
+    node("p", "Case " + packet.id + (packet.official_reference ? " · Notice " + packet.official_reference : "") + (data.snapshot_id ? " · Snapshot " + data.snapshot_id.slice(0, 12) : ""), "small")
+  );
+  container.append(intro);
+
+  if (!isFictional) {
+    const source = node("section", "", print ? "dossier-box" : "evidence-section");
+    source.append(node("h4", "Source and edition"));
+    const sourceUrl = evidenceSource(packet.source_url);
+    if (sourceUrl) {
+      source.append(externalLink(packet.source_label || "Open source", sourceUrl));
+      if (print) source.append(node("p", sourceUrl, "small"));
+    } else {
+      source.append(node("p", "No source link available."));
+    }
+    if (packet.source_version) source.append(node("p", packet.source_version, "small"));
+    if (packet.source_checked_on) source.append(node("p", "Checked " + packet.source_checked_on, "small"));
+    container.append(source);
+
+    const sections = [
+      ["Notice dates as written", packet.timeline, row => evidenceTime(row.value)],
+      ["Lot budgets in the notice", packet.lot_budgets, row => Number.isFinite(row.amount_php) ? money.format(row.amount_php) : "Not stated"]
+    ];
+    for (const [title, rows, display] of sections) {
+      const section = node("section", "", print ? "dossier-box" : "evidence-section");
+      section.append(node("h4", title));
+      if (Array.isArray(rows) && rows.length) {
+        const list = node("ul", "", "evidence-list");
+        for (const row of rows) {
+          const item = node("li");
+          item.append(node("strong", row.label), " · ", node("span", display(row)));
+          if (row.excerpt) item.append(node("blockquote", row.excerpt));
+          if (row.evidence_note) item.append(node("p", row.evidence_note, "small"));
+          const url = evidenceSource(row.source_url);
+          if (url) {
+            item.append(externalLink(row.source_section ? "Source: " + row.source_section : "Open source observation", url));
+            if (print && url !== sourceUrl) item.append(node("p", url, "small"));
+          } else if (row.source_section) {
+            item.append(node("p", row.source_section, "small"));
+          }
+          list.append(item);
+        }
+        section.append(list);
+      } else {
+        section.append(node("p", "Not observed in the available source."));
+      }
+      container.append(section);
+    }
+  }
+  const limits = node("section", "", print ? "dossier-box" : "evidence-section");
+  limits.append(node("h4", "What this does not establish"), node("p", packet.source_limit), node("h4", "Next check"), node("p", packet.reviewer_prompt));
+  container.append(limits);
+  if (!print) {
+    const printBtn = node("button", "Print / save evidence brief", "minor btn-primary");
+    printBtn.type = "button";
+    printBtn.onclick = () => requestPrint(() => drawEvidenceReport(id("printDossier"), packet, true));
+    limits.append(printBtn);
+    drawEvidenceWorksheet(container, packet);
+  }
+  return heading;
+}
+
+function initializeEvidenceWorkspace() {
+  const queue = id("evidenceQueue");
+  const casePanel = id("evidenceCase");
+  const buttons = [];
+  for (const packet of evidencePackets) {
+    const button = node("button", packet.title, "minor");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(packet === selectedEvidence));
+    button.onclick = () => {
+      selectedEvidence = packet;
+      for (const [item, btn] of buttons) btn.setAttribute("aria-pressed", String(item === packet));
+      drawEvidenceReport(casePanel, packet).focus();
+    };
+    buttons.push([packet, button]);
+    queue.append(button);
+  }
+  if (selectedEvidence) drawEvidenceReport(casePanel, selectedEvidence);
+  else {
+    queue.append(node("p", "No curated evidence packets in this snapshot."));
+    casePanel.append(node("h3", "Evidence unavailable"), node("p", "The separate award and tender queues still show the historical snapshot. They do not substitute for a source-backed evidence assessment."));
+  }
+}
+
+/* ---------- PRINTABLE MODEL TRIAGE DOSSIER ---------- */
 function populatePrintDossier(kind, d, model, title, subtitle, factItems, inputContexts) {
   const target = id("printDossier");
   if (!target || !d) return;
   target.replaceChildren();
+  const printScores = [d.anomaly_score, d.extended_score, model.cutoffs["Isolation Forest"], model.cutoffs["Extended Isolation Forest"]];
+  if (d.fictional) target.append(node("p", FICTIONAL_NOTICE, "evidence-kicker"));
   const nowPht = new Intl.DateTimeFormat("en-PH", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Manila"}).format(new Date());
   const head = node("div", "", "dossier-head");
   const left = node("div");
@@ -2085,13 +2449,19 @@ function populatePrintDossier(kind, d, model, title, subtitle, factItems, inputC
   right.append(
     node("div", "Snapshot: " + data.snapshot_id.slice(0, 12)),
     node("div", "Generated (PHT): " + nowPht),
-    node("div", "Screen: " + kind.toUpperCase())
+    node("div", "Screen: " + kind.toUpperCase()),
+    node("div", "Scoring mode: " + (d.score_mode || "Precomputed model output from the identified snapshot"))
   );
   head.append(left, right);
   target.append(head, node("div", title, "dossier-title"), node("p", subtitle));
 
+  if (!printScores.every(Number.isFinite)) {
+    target.append(node("p", MODEL_NOT_AVAILABLE));
+    return;
+  }
+
   const summaryBox = node("div", "", "dossier-box");
-  summaryBox.append(node("h3", "1. Contract & Dual-Forest Risk Summary"));
+  summaryBox.append(node("h3", "1. Draft or contract details and model scores"));
   const consensus = getRecordConsensus(d, model);
   const scoreItems = [
     ...factItems,
@@ -2128,15 +2498,15 @@ function populatePrintDossier(kind, d, model, title, subtitle, factItems, inputC
   const statFlags = getStatutoryFlags(kind, d);
   const cf = getCounterfactual(kind, d, model);
   const checkBox = node("div", "", "dossier-box");
-  checkBox.append(node("h3", "3. RA 12009 / GPPB Statutory Checks & Counterfactual Benchmark"));
+  checkBox.append(node("h3", "3. Document checks & model sensitivity"));
   if (statFlags.length) {
     for (const f of statFlags) {
-      checkBox.append(node("p", "[" + f.code + "] " + f.title + ": " + f.detail + " Verify: " + f.document_to_check));
+      checkBox.append(node("p", "[" + f.status + " · " + f.code + "] " + f.title + ": " + f.detail + " Verify: " + f.document_to_check));
     }
   } else {
-    checkBox.append(node("p", "No statutory threshold rules triggered on summary fields."));
+    checkBox.append(node("p", "No document-check signal was reported. This is not a compliance decision."));
   }
-  checkBox.append(node("p", "Counterfactual Recourse: " + cf.narrative));
+  checkBox.append(node("p", "Model sensitivity only: " + cf.narrative));
   target.append(checkBox);
 
   const savedEntry = reviewViews[kind] ? reviewLog.get(kind + ":" + d[reviewViews[kind].key]) : null;
@@ -2260,16 +2630,125 @@ function awardFilter() {
   ));
 }
 
+const tenderLensNames = {if:"Isolation Forest (current)", mixed:"PeerTail: budget + posting interval", timing:"Observed portal interval only"};
+function tenderLensBundle() {
+  const b = data.tender_model_comparison;
+  return b?.version === "tender-model-policy-v1" && b.status === "ready" && b.by_reference
+    && Number.isInteger(b.eligible_count) && b.eligible_count > 0 && Number.isInteger(b.capacity)
+    && b.capacity >= 0 && b.capacity <= b.eligible_count ? b : null;
+}
+function tenderLensRow(d, lens = tenderState.lens) {
+  const b = tenderLensBundle();
+  if (!b || !Object.hasOwn(b.by_reference, String(d.bid_reference))) return null;
+  const detail = b.by_reference[String(d.bid_reference)];
+  const entry = detail?.[lens];
+  return Number.isFinite(entry?.score) && Number.isInteger(entry.rank) && entry.rank > 0
+    && entry.rank <= b.eligible_count && typeof entry.queued === "boolean" && typeof entry.active === "boolean"
+    ? {detail, entry} : null;
+}
+function updateTenderLensControls() {
+  const b = tenderLensBundle();
+  const lens = tenderState.lens;
+  const alternate = lens !== "if";
+  const status = id("tenderLensNote");
+  status.textContent = !b
+    ? "Other lenses were not computed for this edition."
+    : alternate
+      ? "Review up to " + number.format(b.capacity) + " per lens. Filtering preserves ranks."
+      : "Model flags are not findings.";
+  for (const o of id("tenderLens").options) o.disabled = o.value !== "if" && !b;
+  id("tenderForestFilter").hidden = alternate;
+  id("tenderBudgetFilter").hidden = !alternate;
+  const focus = id("tenderXaiFilter");
+  for (const o of focus.options) o.disabled = alternate && o.value !== "" && o.value !== "statutory";
+  if (alternate && focus.value !== "statutory") focus.value = "";
+  id("tenderScoreHeading").textContent = alternate ? "Lens score" : "IF score";
+}
+function setTenderLens(value) {
+  const prior = tenderState.lens;
+  const next = Object.hasOwn(tenderLensNames, value) && (value === "if" || tenderLensBundle()) ? value : "if";
+  if (prior === "if" && next !== "if") tenderState.previousForestFocus = id("tenderXaiFilter").value;
+  tenderState.lens = next;
+  id("tenderLens").value = next;
+  updateTenderLensControls();
+  if (prior !== "if" && next === "if" && !id("tenderXaiFilter").value) {
+    id("tenderXaiFilter").value = tenderState.previousForestFocus || "";
+  }
+  tenderState.page = 0;
+  renderReview("tender");
+}
+function tenderLensFactorName(detail, lens) {
+  if (lens === "timing") return "Observed posting interval";
+  return {budget:"Budget above peers", short_posting_interval:"Shorter posting interval", tied:"Tied budget and timing channels", none:"No directional signal"}[detail.leading_channel] || "Factors unavailable";
+}
+function tenderLensReport(container, d, lens, print = false) {
+  const b = tenderLensBundle(), row = tenderLensRow(d, lens);
+  const title = tenderLensNames[lens];
+  const box = node("section", "", print ? "dossier-box" : "source-card");
+  box.append(node(print ? "h1" : "h3", (print ? "Tender review brief · " : "Ranking lens · ") + title));
+  if (print) box.append(node("h2", d.notice_title || "Untitled tender"));
+  box.append(node("p", "Bid " + d.bid_reference + " · Snapshot " + (data.snapshot_id || "unavailable") +
+    " · Policy " + (b?.version || "not computed"), "small"));
+  if (!row) {
+    box.append(node("p", "Not computed for this tender in this edition. No lens score or rank is available."));
+    container.append(box);
+    return;
+  }
+  const {entry, detail} = row;
+  const n = x => Number.isFinite(x) ? number.format(x) : "Unavailable";
+  const currency = x => Number.isFinite(x) ? money.format(x) : "Unavailable";
+  const fixed = x => Number.isFinite(x) ? x.toFixed(4) : "Unavailable";
+  const pctl = x => Number.isFinite(x) ? number.format(x) + " / 100" : "Unavailable";
+  const period = p => p?.start && p?.end ? p.start + " to " + p.end + " (" + n(p.count) + " records)" : "Unavailable";
+  const facts = [
+    ["Frozen rank", n(entry.rank) + " of " + n(b.eligible_count)],
+    ["Review budget", (entry.queued ? "Within" : "Outside") + " the budget of up to " + n(b.capacity) + " records"],
+    ["Ranking score", fixed(entry.score) + (entry.active ? "" : " · no directional signal")],
+    ["Published / portal closing", (d.published_date || "Unavailable") + " / " + (d.closing_date || "Unavailable")],
+    ["Observed posting interval / peer median", n(d.notice_window_days) + " / " + n(d.window_peer_median_days) + " days"],
+    ["Timing peers", d.window_peer_group || "Unavailable"],
+    ["Shorter-than-peer channel (calibration percentile)", pctl(detail.timing_percentile)]
+  ];
+  if (lens === "mixed") facts.push(
+    ["Primary factor", tenderLensFactorName(detail, lens)],
+    ["Published budget / peer median", currency(d.approved_budget_php) + " / " + currency(d.budget_peer_median_php)],
+    ["Budget peers", d.budget_peer_group || "Unavailable"],
+    ["Higher-than-peer budget channel (calibration percentile)", pctl(detail.budget_percentile)],
+    ["Contributions (budget + timing)", fixed(detail.budget_contribution) + " + " + fixed(detail.timing_contribution) + " (rounded)"]
+  );
+  facts.push(["Training reference", period(b.periods?.training)], ["Calibration reference", period(b.periods?.calibration)],
+    ["Ranked evaluation cohort", period(b.periods?.evaluation)]);
+  box.append(factBlock(facts));
+  box.append(node("p", lens === "mixed"
+    ? "The stronger directional channel gets ten times the weight of the other. Zero means the observed value did not cross the reference center in that direction."
+    : "This score uses the shorter-than-peer posting interval only. A higher budget does not raise the timing score.", "small"));
+  box.append(node("p", "Tested with synthetic changes to historical tenders, not validated against independent reviewer outcomes.", "small"));
+  if (detail.outside_training_support) box.append(node("p", "A budget or timing input exceeded the training range. Values beyond the reference range are not extrapolated.", "small"));
+  box.append(node("p", "Check the original PhilGEPS notice and amendments. Portal closing is not a verified submission deadline. The score is a document-review priority, not a probability or finding.", "case-note"));
+  if (print && d.official_notice_link) {
+    const url = evidenceSource(d.official_notice_link);
+    if (url) box.append(node("p", "PhilGEPS source: " + url, "small"));
+  }
+  container.append(box);
+}
+
 function tenderFilter() {
   const query = clean(id("tenderSearch").value).trim();
   const mode = id("tenderMode").value;
-  return data.tender.records.filter(d => (
-    (!id("tenderFlagsOnly").checked || d.review || id("tenderXaiFilter").value === "oblique_only") &&
+  const alternate = tenderState.lens !== "if";
+  const rows = data.tender.records.filter(d => (
+    (alternate ? (!id("tenderBudgetOnly").checked || tenderLensRow(d)?.entry.queued === true)
+      : (!id("tenderFlagsOnly").checked || d.review || id("tenderXaiFilter").value === "oblique_only")) &&
     (!mode || d.mode_group === mode) &&
     matchesReviewStatus("tender", d) &&
     matchesXaiFocus("tender", d) &&
     (!query || [d.notice_title, d.bid_reference, d.solicitation_number].some(value => clean(value).includes(query)))
   ));
+  if (alternate) rows.sort((a, b) => {
+    const ar = tenderLensRow(a)?.entry.rank ?? Infinity, br = tenderLensRow(b)?.entry.rank ?? Infinity;
+    return ar === br ? 0 : (ar < br ? -1 : 1);
+  });
+  return rows;
 }
 
 function pageText(page, size, total, word) {
@@ -2311,15 +2790,44 @@ function showReviewCase(kind) {
   heading?.focus();
 }
 
-function showReviewQueue(kind) {
+function showReviewQueue(kind, {focusSearch = false} = {}) {
   const layout = id(kind + "Layout");
   if (layout) layout.dataset.pane = "queue";
-  const selected = id(kind + "Table")?.querySelector('button[aria-pressed="true"]');
-  (selected || id(kind + "Search"))?.focus();
+  const view = reviewViews[kind];
+  const last = view.state.queueReturn;
+  view.state.queueReturn = null;
+  const search = id(kind + "Search");
+  const selected = !focusSearch && id(kind + "Table")?.querySelector('button[aria-pressed="true"]');
+  if (selected && last?.key === view.state.selected && window.matchMedia("(max-width: 840px)").matches) {
+    window.scrollTo({top:last.top});
+    selected.focus({preventScroll:true});
+    const box = selected.getBoundingClientRect();
+    const navBottom = document.querySelector("nav[aria-label='App sections']")?.getBoundingClientRect().bottom || 0;
+    // "Nearest" does not account for an item already inside the viewport but under the sticky tabs.
+    const clearTop = navBottom + 6;
+    if (box.top < clearTop) window.scrollBy({top:box.top - clearTop});
+    else if (box.bottom > window.innerHeight - 6) window.scrollBy({top:box.bottom - window.innerHeight + 6});
+  } else {
+    (selected || search)?.focus();
+  }
 }
 
-function resetReviewFilters(kind) {
-  id(kind + "Search").value = "";
+function openReviewSearch(kind) {
+  selectTab(id(reviewViews[kind].tabId));
+  showReviewQueue(kind, {focusSearch:true});
+}
+
+function activeQueueFilters(kind) {
+  if (id(kind + "ReviewStatus").value || id(kind + "XaiFilter")?.value) return true;
+  if (kind === "award") return Boolean(id("awardCategory").value || id("flagsOnly").checked ||
+    id("awardLinked").checked || awardState.month);
+  if (kind === "tender") return Boolean(id("tenderMode").value ||
+    id(tenderState.lens === "if" ? "tenderFlagsOnly" : "tenderBudgetOnly").checked);
+  return false;
+}
+
+function resetReviewFilters(kind, {keepSearch = false} = {}) {
+  if (!keepSearch) id(kind + "Search").value = "";
   id(kind + "ReviewStatus").value = "";
   if (id(kind + "XaiFilter")) id(kind + "XaiFilter").value = "";
   if (kind === "award") {
@@ -2330,9 +2838,13 @@ function resetReviewFilters(kind) {
     drawTimeline();
   } else if (kind === "tender") {
     id("tenderMode").value = "";
+    tenderState.previousForestFocus = "";
+    id("tenderBudgetOnly").checked = false;
     id("tenderFlagsOnly").checked = false;
   }
-  reviewViews[kind].state.page = 0;
+  const state = reviewViews[kind].state;
+  state.page = 0;
+  state.queueReturn = null;
 }
 
 function refreshReviewStatusQueues() {
@@ -2354,6 +2866,10 @@ function renderReview(kind, selected = null, fromClick = false, preserveCase = f
   const view = reviewViews[kind];
   const state = view.state;
   const filtered = view.filter();
+  if (kind === "tender") {
+    const count = ["tenderMode","tenderXaiFilter","tenderReviewStatus"].filter(key => id(key).value).length;
+    id("tenderFiltersSummary").textContent = count ? "More filters · " + count + " active" : "More filters";
+  }
   state.resultKeys = filtered.map(d => d[view.key]).join("|");
   state.page = Math.min(state.page, Math.max(0, Math.ceil(filtered.length / reviewPageSize) - 1));
   const first = state.page * reviewPageSize;
@@ -2361,26 +2877,40 @@ function renderReview(kind, selected = null, fromClick = false, preserveCase = f
   const active = visible.find(d => d[view.key] === (selected || state.selected)) || visible[0];
   if (!preserveCase) state.selected = active?.[view.key];
   const table = id(kind + "Table");
+  const previouslyFocused = preserveCase && table.contains(document.activeElement) ? document.activeElement.dataset.queueFocus : null;
+  let restoreFocus = null;
   table.replaceChildren();
   if (!preserveCase && !fromClick) table.parentElement.closest(".data-scroll").scrollTop = 0;
   const model = modelForKind(kind);
   for (const d of visible) {
     const chosen = d[view.key] === state.selected;
     const row = node("tr", "", chosen ? "active" : "");
-    addCell(row, number.format(d.rank), "num");
+    const alternate = kind === "tender" && tenderState.lens !== "if";
+    const ranked = alternate ? tenderLensRow(d) : null;
+    if (kind === "tender") {
+      row.dataset.reference = String(d.bid_reference);
+      if (ranked || !alternate) row.dataset.modelRank = String(alternate ? ranked.entry.rank : d.rank);
+    }
+    addCell(row, alternate ? (ranked ? number.format(ranked.entry.rank) : "—") : number.format(d.rank), "num");
     const cell = addCell(row, "");
     const button = node("button", view.title(d), "case-button");
     button.type = "button";
     button.title = view.title(d);
+    button.dataset.queueFocus = "record:" + d[view.key];
+    if (previouslyFocused === button.dataset.queueFocus) restoreFocus = button;
     button.setAttribute("aria-pressed", String(chosen));
-    button.onclick = () => renderReview(kind, d[view.key], true);
+    button.onclick = () => {
+      state.queueReturn = {key:d[view.key], top:window.scrollY};
+      renderReview(kind, d[view.key], true);
+    };
     row.onclick = event => {
       if (!event.target.closest("button")) button.click();
     };
     const subtitle = node("span", view.secondary(d), "case-sub");
     if (kind === "award" && d.bid_reference) subtitle.append(node("span", " · Linked tender", "linked-label"));
-    const cons = getRecordConsensus(d, model);
-    subtitle.append(document.createTextNode(" · " + cons.top_feature));
+    const factor = alternate ? (ranked ? tenderLensFactorName(ranked.detail, tenderState.lens) : "Not computed")
+      : getRecordConsensus(d, model).top_feature;
+    subtitle.append(document.createTextNode(" · " + factor));
     const caseStatus = node("span", "", "saved-label");
     caseStatus.dataset.reviewKey = reviewKey(kind, d);
     subtitle.append(caseStatus);
@@ -2388,8 +2918,9 @@ function renderReview(kind, selected = null, fromClick = false, preserveCase = f
     addCell(row, view.compact(d), "num hide-small");
     const scoreCell = addCell(row, "", "num");
     scoreCell.append(
-      node("strong", d.anomaly_score.toFixed(4)),
-      node("div", d.review && d.extended_review ? "IF+EIF" : d.review ? "IF flag" : d.extended_review ? "EIF flag" : "Inlier", "small")
+      node("strong", alternate ? (ranked ? ranked.entry.score.toFixed(4) : "Not computed") : d.anomaly_score.toFixed(4)),
+      node("div", alternate ? (ranked ? (ranked.entry.queued ? "Within budget" : "Outside budget") : "No rank")
+        : d.review && d.extended_review ? "IF+EIF" : d.review ? "IF flag" : d.extended_review ? "EIF flag" : "Inlier", "small")
     );
     table.append(row);
   }
@@ -2397,7 +2928,28 @@ function renderReview(kind, selected = null, fromClick = false, preserveCase = f
     const row = node("tr");
     const empty = addCell(row, "", "empty-state");
     empty.colSpan = 4;
-    empty.append(node("h3", "No " + view.verb + " match"), node("p", "Try another search or clear the filters."));
+    empty.append(node("h3", "No " + view.verb + " match"));
+    const haveFilters = activeQueueFilters(kind);
+    if (haveFilters) {
+      empty.append(node("p", "Filters may be hiding this record."));
+      const clear = node("button", "Clear filters, keep search", "minor queue-recovery");
+      clear.type = "button";
+      clear.dataset.queueFocus = "recovery";
+      if (previouslyFocused === clear.dataset.queueFocus) restoreFocus = clear;
+      clear.onclick = () => {
+        resetReviewFilters(kind, {keepSearch:true});
+        renderReview(kind);
+        id(kind + "Search").focus();
+      };
+      empty.append(clear);
+    } else if (kind === "tender") {
+      const source = externalLink("Search PhilGEPS", "https://philgeps.gov.ph/Indexes/index");
+      source.dataset.queueFocus = "official-search";
+      if (previouslyFocused === source.dataset.queueFocus) restoreFocus = source;
+      empty.append(node("p", "No match in this historical snapshot."), source);
+    } else {
+      empty.append(node("p", "Try a different title, supplier or ID."));
+    }
     table.append(row);
   }
   id(kind + "Range").textContent = pageText(state.page, reviewPageSize, filtered.length, view.verb) + (state.month ? " · " + state.month : "");
@@ -2409,6 +2961,7 @@ function renderReview(kind, selected = null, fromClick = false, preserveCase = f
   }
   paintQueueStatuses(kind);
   if (fromClick && active) showReviewCase(kind);
+  else if (previouslyFocused) (restoreFocus || id(kind + "Search"))?.focus();
 }
 
 function factBlock(items) {
@@ -2428,7 +2981,7 @@ function reviewBadge(d) {
   return node("span", "Below review cutoff", "pill neutral");
 }
 
-function drawCaseHeading(container, kind, d, title, subtitle) {
+function drawCaseHeading(container, kind, d, title, subtitle, lensLabel = null) {
   const navigation = node("div", "", "case-nav");
   if (kind === "award" || kind === "tender") {
     const back = node("button", "‹ Back to queue", "minor case-back");
@@ -2438,7 +2991,7 @@ function drawCaseHeading(container, kind, d, title, subtitle) {
   } else {
     navigation.append(node("span", "DPWH Infrastructure XAI Inspector", "small"));
   }
-  navigation.append(reviewBadge(d));
+  navigation.append(lensLabel ? node("span", lensLabel, "pill neutral") : reviewBadge(d));
   const heading = node("h2", title, "case-heading");
   heading.tabIndex = -1;
   container.append(navigation, heading, node("p", subtitle, "sub"));
@@ -2446,35 +2999,34 @@ function drawCaseHeading(container, kind, d, title, subtitle) {
 
 function drawCaseActions(container, kind, d, onPrint) {
   const actions = node("div", "", "case-actions");
-  const reviewBtn = node("button", "Open review form", "minor primary");
-  reviewBtn.type = "button";
-  reviewBtn.onclick = () => {
-    const panel = container.querySelector(".review-entry");
-    if (!panel) return;
-    panel.open = true;
-    panel.scrollIntoView({block:"start"});
-    panel.querySelector('[name="status"]')?.focus({preventScroll:true});
-  };
-  actions.append(reviewBtn);
-
-  const printBtn = node("button", "Print / Save case brief", "minor");
-  printBtn.type = "button";
-  printBtn.onclick = () => {
-    onPrint();
-    window.print();
-  };
-  actions.append(printBtn);
-
   if (d.official_notice_link) {
     const source = externalLink("Open PhilGEPS notice", d.official_notice_link);
-    source.className = "minor";
+    source.className = actions.childElementCount ? "minor" : "minor primary";
     actions.append(source);
   }
   if (kind === "dpwh" && /^[a-zA-Z0-9]+$/.test(d.dpwh_contract_id || "")) {
     const dpwhLink = externalLink("Open DPWH portal", d.source_url || ("https://transparency.dpwh.gov.ph/projects/" + d.dpwh_contract_id));
-    dpwhLink.className = "minor";
+    dpwhLink.className = actions.childElementCount ? "minor" : "minor primary";
     actions.append(dpwhLink);
   }
+  if (!publicReviewDemo && hasCaseReview(kind, d)) {
+    const reviewBtn = node("button", "Open review form", actions.childElementCount ? "minor" : "minor primary");
+    reviewBtn.type = "button";
+    reviewBtn.onclick = () => {
+      const panel = container.querySelector(".review-entry");
+      if (!panel) return;
+      panel.open = true;
+      panel.scrollIntoView({block:"start"});
+      panel.querySelector('[name="status"]')?.focus({preventScroll:true});
+    };
+    actions.append(reviewBtn);
+  }
+
+  const printBtn = node("button", "Print / Save case brief", "minor");
+  printBtn.type = "button";
+  printBtn.onclick = () => requestPrint(onPrint);
+  actions.append(printBtn);
+
   container.append(actions);
 }
 
@@ -2494,8 +3046,8 @@ function drawTenderEvidence(container, d) {
       ["Official award ID", d.official_award_reference],
       ["Official bid ID", d.bid_reference],
       ["Tender approved budget", money.format(d.approved_budget_php)],
-      ["Bid window", number.format(d.notice_window_days) + " days"],
-      ["Published / closing date", d.published_date + " / " + d.closing_date, true],
+      ["Portal interval", number.format(d.notice_window_days) + " days"],
+      ["Published / portal close", d.published_date + " / " + d.closing_date, true],
       ["Procurement mode", d.procurement_mode, true],
       ["Observed award total for tender", money.format(d.observed_official_award_total_php), true]
     ]));
@@ -2505,18 +3057,23 @@ function drawTenderEvidence(container, d) {
 }
 
 function openRelatedTender(d) {
-  let index = tenderFilter().indexOf(d);
+  const key = d.bid_reference;
+  const exactIndex = () => tenderFilter().findIndex(row => row.bid_reference === key);
+  let index = exactIndex();
   if (index < 0) {
-    id("tenderSearch").value = d.solicitation_number.trim();
-    id("tenderMode").value = "";
-    id("tenderReviewStatus").value = "";
-    id("tenderXaiFilter").value = "";
-    id("tenderFlagsOnly").checked = false;
-    index = tenderFilter().indexOf(d);
+    resetReviewFilters("tender");
+    id("tenderSearch").value = d.solicitation_number?.trim() || key;
+    index = exactIndex();
   }
   selectTab(id("tenders-tab"));
-  tenderState.page = Math.max(0, Math.floor(index / reviewPageSize));
-  renderReview("tender", d.bid_reference);
+  tenderState.queueReturn = null;
+  if (index < 0) {
+    renderReview("tender");
+    showReviewQueue("tender", {focusSearch:true});
+    return;
+  }
+  tenderState.page = Math.floor(index / reviewPageSize);
+  renderReview("tender", key);
   showReviewCase("tender");
 }
 
@@ -2600,7 +3157,6 @@ function drawAward(d) {
   drawPeerComparators(container, "award", d);
   drawTenderEvidence(container, d);
   drawCaseReview(container, "award", d);
-  refreshPrint();
 }
 
 function drawTender(d) {
@@ -2612,9 +3168,22 @@ function drawTender(d) {
   }
   const title = d.notice_title || "Untitled tender";
   const subtitle = d.procurement_mode + " · " + d.classification;
+  if (tenderState.lens !== "if") {
+    const lens = tenderState.lens;
+    drawCaseHeading(container, "tender", d, title, subtitle, tenderLensNames[lens]);
+    drawCaseActions(container, "tender", d, () => {
+      const target = id("printDossier");
+      target.replaceChildren();
+      tenderLensReport(target, d, lens, true);
+    });
+    tenderLensReport(container, d, lens);
+    drawRelatedNotices(container, d);
+    drawCaseReview(container, "tender", d);
+    return;
+  }
   const facts = [
     ["Approved budget (ABC)", money.format(d.approved_budget_php)],
-    ["Bid window", number.format(d.notice_window_days) + " days (peer median " + number.format(d.window_peer_median_days) + "d)"],
+    ["Observed portal interval", number.format(d.notice_window_days) + " days (peer median " + number.format(d.window_peer_median_days) + "d)"],
     ["Published", d.published_date],
     ["Closing date in snapshot", d.closing_date]
   ];
@@ -2635,17 +3204,17 @@ function drawTender(d) {
 
   drawCaseHeading(container, "tender", d, title, subtitle);
   drawCaseActions(container, "tender", d, refreshPrint);
-  container.append(factBlock(facts));
+  container.append(factBlock(facts.map(([label, ...rest]) => [label === "Bid window" ? "Portal interval" : label, ...rest])));
   container.append(node("p", GUARDRAIL_TEXT, "xai-guardrail"));
   drawDualForestCard(container, d, data.tender);
   drawVerificationAndStatutory(container, "tender", d, data.tender, inputs);
   drawWaterfallSection(container, d, data.tender, tenderState, inputContexts);
   drawFourModeAttribution(container, d, data.tender, tenderState, inputContexts);
   drawRecourseAndWhatIf(container, "tender", d, data.tender, {
-    title:"What if the bid window changed?",
-    eligibility:"This mode has too few training tenders to compare bid windows.",
+    title:"What if the portal interval changed?",
+    eligibility:"Too few past tenders in this procurement mode to compare intervals.",
     guidance:"Test window lengths observed in the same procurement mode.",
-    inputLabel:"Hypothetical bid window",
+    inputLabel:"Hypothetical portal interval",
     inputId:"tenderScenarioSlider",
     field:"days",
     format:x => number.format(x) + " days"
@@ -2666,7 +3235,6 @@ function drawTender(d) {
   container.append(box);
   drawRelatedNotices(container, d);
   drawCaseReview(container, "tender", d);
-  refreshPrint();
 }
 
 /* ---------- TAB 3: LIVE XAI TRIAGE ---------- */
@@ -2705,10 +3273,10 @@ const BUILTIN_TRIAGE_PRESETS = [
     id:"repeat_burst_award",
     kind:"award",
     title:"Repeat supplier 30-day category burst",
-    note:"High-frequency Tagum supplier with repeated 30-day fuel/supply awards",
+    note:"Illustrative supplier scenario with invented award details",
     values:{
       title:"Supply and Delivery of Diesel & Unleaded Fuel for Heavy Equipment Fleet",
-      awardee_name:data.award.records[0]?.awardee_name || "TAGUM GASOLINE DISTRIBUTION CENTER CORPORATION",
+      awardee_name:"Fictional Training Supplier A",
       category:data.award.records[0]?.category || "Fuels/Fuel Additives & Lubricants & Anti Corrosive",
       contract_amount:2450000,
       award_date:"2025-06-27",
@@ -2723,7 +3291,7 @@ const BUILTIN_TRIAGE_PRESETS = [
     note:"₱1,998,000 award on ₱2,000,000 ABC two days before quarter end",
     values:{
       title:"Procurement of Construction & Hardware Materials for Barangay Facilities",
-      awardee_name:data.award.records.find(r => r.review && r.record_id !== data.award.records[0]?.record_id)?.awardee_name || "TAGUM BUILDERS SUPPLY",
+      awardee_name:"Fictional Training Supplier B",
       category:data.award.records.find(r => /construction|hardware/i.test(r.category))?.category || data.award.records[0]?.category || "Construction Materials and Supplies",
       contract_amount:1998000,
       award_date:"2025-09-29",
@@ -2791,191 +3359,30 @@ function daysToQuarterEndFromIso(isoDate) {
   return Math.max(0, Math.round((qEnd - dt) / 86400000));
 }
 
-function offlineScreenTender(payload) {
-  const modeRaw = payload.procurement_mode || "Public Bidding";
-  const modeGroup = /small value procurement/i.test(modeRaw) ? "Small Value Procurement" : modeRaw;
-  const cls = payload.classification || "Goods";
-  const abc = Math.max(1, Number(payload.approved_budget_php) || 100000);
-  const win = Math.max(1, Number(payload.notice_window_days) || 7);
-  const qDays = daysToQuarterEndFromIso(payload.published_date);
-  const pool = data.tender.records;
-  const byMode = pool.filter(r => r.mode_group === modeGroup);
-  const byClass = pool.filter(r => r.classification === cls);
-  const byBoth = byMode.filter(r => r.classification === cls);
-  const bPeers = (byBoth.length >= 10 ? byBoth : byMode.length >= 10 ? byMode : pool).map(r => r.approved_budget_php).sort((a,b) => a - b);
-  const wPeers = (byMode.length >= 10 ? byMode : pool).map(r => r.notice_window_days).sort((a,b) => a - b);
-  const bMed = bPeers[Math.floor(bPeers.length / 2)] || 500000;
-  const wMed = wPeers[Math.floor(wPeers.length / 2)] || 8;
-  const modeShare = 100 * (byMode.length / Math.max(pool.length, 1));
-  const classShare = 100 * (byClass.length / Math.max(pool.length, 1));
-
-  const synth = {
-    bid_reference:"LIVE-TENDER",
-    notice_title:payload.title || "Draft tender notice",
-    classification:cls,
-    procurement_mode:modeRaw,
-    mode_group:modeGroup,
-    published_date:payload.published_date,
-    closing_date:payload.closing_date,
-    approved_budget_php:abc,
-    notice_window_days:win,
-    budget_peer_median_php:bMed,
-    window_peer_median_days:wMed,
-    budget_peer_group:byBoth.length >= 10 ? "Same mode and classification" : byMode.length >= 10 ? "Same mode" : "All city tenders",
-    window_peer_group:byMode.length >= 10 ? "Same mode" : "All city tenders",
-    prior_mode_share:modeShare,
-    prior_class_share:classShare,
-    days_to_quarter_end:qDays,
-    feature_values:[Math.log10(abc / bMed), Math.log10(win / wMed), modeShare, classShare, qDays]
-  };
-  const nearest = [...pool].sort((a, b) => {
-    const va = featureVectorForRecord("tender", a);
-    const vb = featureVectorForRecord("tender", b);
-    const vt = synth.feature_values;
-    const scales = [0.65, 0.35, 20, 20, 30];
-    const da = va.reduce((s, x, i) => s + Math.pow((x - vt[i]) / scales[i], 2), 0);
-    const db = vb.reduce((s, x, i) => s + Math.pow((x - vt[i]) / scales[i], 2), 0);
-    return da - db;
-  });
-  const kPeers = nearest.slice(0, 7);
-  let wSum = 0, ifSum = 0, eifSum = 0;
-  const shapAcc = [0,0,0,0,0], diffiAcc = [0,0,0,0,0], exAcc = [0,0,0,0,0];
-  for (const p of kPeers) {
-    const vp = featureVectorForRecord("tender", p);
-    const scales = [0.65, 0.35, 20, 20, 30];
-    const d2 = vp.reduce((s, x, i) => s + Math.pow((x - synth.feature_values[i]) / scales[i], 2), 0);
-    const w = 1 / (0.06 + d2);
-    wSum += w;
-    ifSum += w * p.anomaly_score;
-    eifSum += w * p.extended_score;
-    for (let j = 0; j < 5; j++) {
-      shapAcc[j] += w * p.tree_shap[j];
-      diffiAcc[j] += w * (p.local_diffi?.[j] || 0);
-      exAcc[j] += w * (p.exiffi?.[j] || 0);
-    }
-  }
-  synth.tree_shap = shapAcc.map(v => v / wSum);
-  synth.local_diffi = diffiAcc.map(v => v / wSum);
-  synth.exiffi = exAcc.map(v => v / wSum);
-  synth.anomaly_score = ifSum / wSum;
-  synth.extended_score = eifSum / wSum;
-  synth.tree_path_length = data.tender.tree_base + synth.tree_shap.reduce((a,b) => a + b, 0);
-  synth.review = synth.anomaly_score > data.tender.cutoffs["Isolation Forest"];
-  synth.extended_review = synth.extended_score > data.tender.cutoffs["Extended Isolation Forest"];
-  synth.nearest_peers = nearest.filter(p => !p.review).slice(0, 4);
-  synth.offlineEmpirical = true;
-  return synth;
-}
-
-function offlineScreenAward(payload) {
-  const vendorName = (payload.awardee_name || "").trim();
-  const vKey = clean(vendorName);
-  const category = payload.category || categories[0];
-  const amt = Math.max(1, Number(payload.contract_amount) || 100000);
-  const awardDate = payload.award_date || "2025-09-28";
-  const qDays = daysToQuarterEndFromIso(awardDate);
-  const pool = data.award.records;
-  const catRows = pool.filter(r => r.category === category);
-  const peerAmounts = (catRows.length >= 15 ? catRows : pool).map(r => r.contract_amount).sort((a,b) => a - b);
-  const peerMed = peerAmounts[Math.floor(peerAmounts.length / 2)] || 120000;
-  const vendorRows = vKey ? pool.filter(r => clean(r.awardee_name).trim() === vKey) : [];
-  const targetMs = Date.parse(awardDate + "T00:00:00Z");
-  const recent30Raw = vendorRows.filter(r => {
-    const ms = Date.parse(r.award_date + "T00:00:00Z");
-    const diff = (targetMs - ms) / 86400000;
-    return r.category === category && diff > 0 && diff <= 30;
-  }).length;
-  const recent30 = payload.vendor_category_30d_override != null ? Math.max(0, Number(payload.vendor_category_30d_override)) : recent30Raw;
-  const sharePct = payload.vendor_share_pct_override != null ? Math.max(0, Number(payload.vendor_share_pct_override)) : 100 * (vendorRows.length / Math.max(pool.length, 1));
-
-  const synth = {
-    record_id:"LIVE-AWARD",
-    award_title:payload.title || "Draft contract award",
-    notice_title:payload.title || "Draft contract award",
-    awardee_name:vendorName || "New / unspecified supplier",
-    category,
-    contract_amount:amt,
-    award_date:awardDate,
-    approved_budget_php:payload.approved_budget_php ? Number(payload.approved_budget_php) : null,
-    procurement_mode:payload.procurement_mode || null,
-    peer_median_php:peerMed,
-    peer_scope:catRows.length >= 15 ? "Category" : "Citywide fallback",
-    vendor_share_pct:sharePct,
-    vendor_category_30d:recent30,
-    days_to_quarter_end:qDays,
-    category_365d:catRows.length,
-    feature_values:[Math.log10(amt / peerMed), sharePct, recent30, qDays, catRows.length],
-    vendor_profile:vendorDirectory.find(v => clean(v.awardee_name) === vKey) || null
-  };
-  const nearest = [...pool].sort((a, b) => {
-    const va = featureVectorForRecord("award", a);
-    const vb = featureVectorForRecord("award", b);
-    const vt = synth.feature_values;
-    const scales = [0.65, 2.5, 3.5, 25, 60];
-    const da = va.reduce((s, x, i) => s + Math.pow((x - vt[i]) / scales[i], 2), 0);
-    const db = vb.reduce((s, x, i) => s + Math.pow((x - vt[i]) / scales[i], 2), 0);
-    return da - db;
-  });
-  const kPeers = nearest.slice(0, 7);
-  let wSum = 0, ifSum = 0, eifSum = 0;
-  const shapAcc = [0,0,0,0,0], diffiAcc = [0,0,0,0,0], exAcc = [0,0,0,0,0];
-  for (const p of kPeers) {
-    const vp = featureVectorForRecord("award", p);
-    const scales = [0.65, 2.5, 3.5, 25, 60];
-    const d2 = vp.reduce((s, x, i) => s + Math.pow((x - synth.feature_values[i]) / scales[i], 2), 0);
-    const w = 1 / (0.06 + d2);
-    wSum += w;
-    ifSum += w * p.anomaly_score;
-    eifSum += w * p.extended_score;
-    for (let j = 0; j < 5; j++) {
-      shapAcc[j] += w * p.tree_shap[j];
-      diffiAcc[j] += w * (p.local_diffi?.[j] || 0);
-      exAcc[j] += w * (p.exiffi?.[j] || 0);
-    }
-  }
-  synth.tree_shap = shapAcc.map(v => v / wSum);
-  synth.local_diffi = diffiAcc.map(v => v / wSum);
-  synth.exiffi = exAcc.map(v => v / wSum);
-  synth.anomaly_score = ifSum / wSum;
-  synth.extended_score = eifSum / wSum;
-  synth.tree_path_length = data.award.tree_base + synth.tree_shap.reduce((a,b) => a + b, 0);
-  synth.review = synth.anomaly_score > data.award.cutoffs["Isolation Forest"];
-  synth.extended_review = synth.extended_score > data.award.cutoffs["Extended Isolation Forest"];
-  synth.nearest_peers = (catRows.length ? catRows : nearest).filter(p => !p.review).slice(0, 4);
-  synth.offlineEmpirical = true;
-  return synth;
-}
+const FICTIONAL_NOTICE = "FICTIONAL TRAINING SCENARIO · NOT AN OFFICIAL RECORD";
+const MODEL_NOT_AVAILABLE = "No model score was computed.";
+const finiteVector = values => Array.isArray(values) && values.length === 5 && values.every(Number.isFinite);
 
 function normalizeLiveScoreResponse(kind, raw, reqPayload) {
-  const baseModel = modelForKind(kind);
-  const fallback = kind === "tender" ? offlineScreenTender(reqPayload) : offlineScreenAward(reqPayload);
-  const ifScore = numOr(raw.scores?.isolation_forest ?? raw.anomaly_score, fallback.anomaly_score);
-  const eifScore = numOr(raw.scores?.extended_forest ?? raw.scores?.extended_isolation_forest ?? raw.extended_score, fallback.extended_score);
-  const ifCut = numOr(raw.scores?.if_cutoff ?? raw.cutoffs?.["Isolation Forest"] ?? raw.cutoff, baseModel.cutoffs["Isolation Forest"]);
-  const eifCut = numOr(raw.scores?.eif_cutoff ?? raw.cutoffs?.["Extended Isolation Forest"] ?? raw.extended_cutoff, baseModel.cutoffs["Extended Isolation Forest"]);
-  const shap = Array.isArray(raw.tree_shap) && raw.tree_shap.length === 5 ? raw.tree_shap : fallback.tree_shap;
-  const treeBase = numOr(raw.tree_base ?? raw.waterfall?.baseline_path ?? raw.waterfall?.tree_base, baseModel.tree_base);
+  if (!raw || typeof raw !== "object") return null;
+  if (raw.status === "abstained" || (raw.scoring_status && raw.scoring_status !== "scored")) return null;
+  const scores = [raw.anomaly_score, raw.extended_score, raw.cutoff, raw.extended_cutoff, raw.tree_base, raw.tree_path_length];
+  if (!scores.every(Number.isFinite) ||
+      ![raw.tree_shap, raw.local_diffi, raw.exiffi].every(finiteVector)) return null;
   return {
-    ...fallback,
     ...raw,
-    anomaly_score:ifScore,
-    extended_score:eifScore,
-    review:Boolean(raw.flags?.if_review ?? raw.review ?? (ifScore > ifCut)),
-    extended_review:Boolean(raw.flags?.eif_review ?? raw.extended_review ?? (eifScore > eifCut)),
-    tree_shap:shap,
-    local_diffi:Array.isArray(raw.imbalance_diffi) ? raw.imbalance_diffi : Array.isArray(raw.local_diffi) ? raw.local_diffi : fallback.local_diffi,
-    exiffi:Array.isArray(raw.exiffi) ? raw.exiffi : fallback.exiffi,
-    tree_base:treeBase,
-    path_c:numOr(raw.path_c ?? raw.waterfall?.path_c, baseModel.path_c || DEFAULT_PATH_C),
-    tree_path_length:numOr(raw.tree_path_length ?? raw.waterfall?.final_path, treeBase + shap.reduce((a,b) => a + b, 0)),
-    consensus:raw.consensus || null,
-    counterfactual:raw.counterfactual || null,
-    statutory_flags:Array.isArray(raw.statutory_flags) ? raw.statutory_flags : null,
-    nearest_peers:Array.isArray(raw.nearest_peers) && raw.nearest_peers.length ? raw.nearest_peers : fallback.nearest_peers,
-    vendor_profile:raw.vendor_profile || fallback.vendor_profile,
-    offlineEmpirical:false,
-    liveCutoffs:{"Isolation Forest":ifCut, "Extended Isolation Forest":eifCut}
+    fictional: reqPayload.fictional === true,
+    score_mode:"Live forest computation for a user-entered draft",
+    liveCutoffs:{"Isolation Forest":raw.cutoff, "Extended Isolation Forest":raw.extended_cutoff},
   };
+}
+
+function drawTriageUnavailable(heading, message, fictional = false) {
+  const box = id("triageResult");
+  const intro = node("div", "", "empty-state");
+  if (fictional) intro.append(node("p", FICTIONAL_NOTICE, "evidence-kicker"));
+  intro.append(node("h3", heading), node("p", message), node("p", MODEL_NOT_AVAILABLE));
+  box.replaceChildren(intro);
 }
 
 function renderTriageDiagnostic(kind, record) {
@@ -2990,13 +3397,13 @@ function renderTriageDiagnostic(kind, record) {
 
   const topRow = node("div", "", "case-nav");
   topRow.append(
-    node("span", record.offlineEmpirical ? "Offline Empirical Screening Mode" : "Live Dual-Forest XAI Inference", "pill " + (record.offlineEmpirical ? "amber" : "teal")),
+    node("span", record.fictional ? FICTIONAL_NOTICE : "Live forest computation · Draft", record.fictional ? "pill amber" : "pill teal"),
     reviewBadge(record)
   );
   const heading = node("h2", title, "case-heading");
   const facts = kind === "tender" ? [
     ["Approved budget (ABC)", money.format(record.approved_budget_php)],
-    ["Bid window", number.format(record.notice_window_days) + " days (peer median " + number.format(record.window_peer_median_days) + "d)"],
+    ["Draft posting interval", number.format(record.notice_window_days) + " days (peer median " + number.format(record.window_peer_median_days) + "d)"],
     ["Publication → Closing", (record.published_date || "—") + " → " + (record.closing_date || "—")],
     ["Peer baseline scope", record.budget_peer_group + " (" + money.format(record.budget_peer_median_php) + " median)"]
   ] : [
@@ -3024,16 +3431,16 @@ function renderTriageDiagnostic(kind, record) {
     : defaultContexts;
   const inputContexts = inputs.map(([c]) => c);
 
-  const printFn = () => populatePrintDossier(kind, record, model, title, subtitle, facts, inputContexts);
+  const printFn = () => requestPrint(() => populatePrintDossier(kind, record, model, title, subtitle, facts, inputContexts));
   const actions = node("div", "", "case-actions");
   const printBtn = node("button", "Print / Save triage brief", "minor");
   printBtn.type = "button";
-  printBtn.onclick = () => { printFn(); window.print(); };
+  printBtn.onclick = printFn;
   actions.append(printBtn);
 
   container.append(topRow, heading, node("p", subtitle, "sub"), actions, factBlock(facts));
 
-  if (kind === "award" && record.vendor_profile) {
+  if (kind === "award" && record.vendor_profile && !record.fictional) {
     const vp = record.vendor_profile;
     const totalReg = numOr(vp.total_awards ?? vp.award_count ?? vp.awards_2025, 0);
     const cnt2025 = numOr(vp.awards_2025 ?? vp.total_awards, 0);
@@ -3057,7 +3464,7 @@ function renderTriageDiagnostic(kind, record) {
   drawWaterfallSection(container, record, model, triageState, inputContexts);
   drawFourModeAttribution(container, record, model, triageState, inputContexts);
   drawRecourseAndWhatIf(container, kind, record, model, null, {disableSliders:true});
-  drawPeerComparators(container, kind, record);
+  if (!record.fictional) drawPeerComparators(container, kind, record);
 }
 
 let triageInitialized = false;
@@ -3085,42 +3492,28 @@ async function initLiveTriageIfNeeded() {
   const vendorList = id("triageVendorList");
   for (const v of vendorDirectory.slice(0, 250)) option(vendorList, v.awardee_name);
 
-  // Immediately render an empirical preview so the right pane is populated with zero lag
-  const firstPresetVals = BUILTIN_TRIAGE_PRESETS[0].values;
-  id("triageTenderTitle").value = firstPresetVals.title;
-  if ([...clsSelect.options].some(o => o.value === firstPresetVals.classification)) clsSelect.value = firstPresetVals.classification;
-  if ([...modeSelect.options].some(o => o.value === firstPresetVals.procurement_mode)) modeSelect.value = firstPresetVals.procurement_mode;
-  id("triageTenderBudget").value = firstPresetVals.approved_budget_php;
-  id("triageTenderPubDate").value = firstPresetVals.published_date;
-  id("triageTenderCloseDate").value = firstPresetVals.closing_date;
-  id("triageTenderWindow").value = firstPresetVals.notice_window_days;
-  renderTriageDiagnostic("tender", offlineScreenTender(firstPresetVals));
-
   const badge = id("triageModeBadge");
-  if (serverReviewMode) {
+  const refreshTriageHealth = async () => {
+    if (!serverReviewMode || document.documentElement.dataset.reviewMode === "demo") {
+      badge.className = "pill amber";
+      badge.textContent = "Live scoring unavailable";
+      return;
+    }
     try {
       const res = await fetch("/api/xai/meta", {cache:"no-store"});
-      if (res.ok) {
-        triageState.meta = await res.json();
-        triageState.liveAvailable = true;
-        badge.className = "pill teal";
-        badge.textContent = "Live Dual-Forest XAI Engine Ready";
-      } else {
-        throw new Error();
-      }
+      triageState.liveAvailable = res.ok;
     } catch {
       triageState.liveAvailable = false;
-      badge.className = "pill amber";
-      badge.textContent = "Offline Empirical Screening Mode";
     }
-  } else {
-    triageState.liveAvailable = false;
-    badge.className = "pill amber";
-    badge.textContent = "Offline Empirical Screening Mode";
-  }
+    badge.className = "pill " + (triageState.liveAvailable ? "teal" : "amber");
+    badge.textContent = triageState.liveAvailable ? "Local scoring engine ready" : "Live scoring unavailable";
+  };
 
   const switchMode = nextKind => {
     triageState.kind = nextKind;
+    requestId += 1;
+    id("triageFeedback").textContent = "";
+    drawTriageUnavailable("No result yet", "Submit this draft to compute a model result.", fictional[nextKind]);
     id("triageSwitchTender").setAttribute("aria-pressed", String(nextKind === "tender"));
     id("triageSwitchAward").setAttribute("aria-pressed", String(nextKind === "award"));
     id("triageTenderForm").hidden = nextKind !== "tender";
@@ -3129,30 +3522,21 @@ async function initLiveTriageIfNeeded() {
   id("triageSwitchTender").onclick = () => switchMode("tender");
   id("triageSwitchAward").onclick = () => switchMode("award");
 
-  const syncDatesToWindow = () => {
-    const p = Date.parse(id("triageTenderPubDate").value + "T00:00:00Z");
-    const c = Date.parse(id("triageTenderCloseDate").value + "T00:00:00Z");
-    if (Number.isFinite(p) && Number.isFinite(c) && c >= p) {
-      id("triageTenderWindow").value = Math.max(1, Math.round((c - p) / 86400000));
-    }
-  };
-  id("triageTenderPubDate").addEventListener("change", syncDatesToWindow);
-  id("triageTenderCloseDate").addEventListener("change", syncDatesToWindow);
-
   const vendorInput = id("triageAwardVendor");
   const vendorHint = id("triageAwardVendor") ? id("triageVendorHint") : null;
   let vendorTimer = null;
   const updateVendorHint = () => {
+    if (!vendorInput.hasAttribute("list")) return;
     const q = vendorInput.value.trim();
     const match = vendorDirectory.find(v => clean(v.awardee_name) === clean(q));
     if (match && vendorHint) {
       vendorHint.hidden = false;
-      vendorHint.textContent = "Known Tagum supplier: " + number.format(match.total_awards) + " register awards (" +
+      vendorHint.textContent = "Register match (verify identity): " + number.format(match.total_awards) + " register awards (" +
         number.format(match.awards_2025) + " in 2025 · " +
         money.format(match.total_amount_php) + ", " + match.share_pct.toFixed(2) + "% register spend, peak 30d burst: " + match.max_burst_30d + ").";
     } else if (vendorHint) {
       vendorHint.hidden = !q;
-      if (q) vendorHint.textContent = "No prior Tagum register awards matched this exact name — will score as 0% prior supplier share.";
+      if (q) vendorHint.textContent = "No exact match in the embedded supplier register. This is not proof of no supplier history.";
     }
     if (serverReviewMode && q.length >= 2) {
       clearTimeout(vendorTimer);
@@ -3172,19 +3556,20 @@ async function initLiveTriageIfNeeded() {
   vendorInput.addEventListener("input", updateVendorHint);
 
   let pendingShareOverride = null;
+  let requestId = 0;
   const burstInput = id("triageAwardBurstOverride");
   const presetsWrap = id("triagePresets");
-  const serverPresets = Array.isArray(triageState.meta?.presets)
-    ? triageState.meta.presets.filter(p => p && (p.kind === "tender" || p.kind === "award") && (p.payload || p.values))
-    : [];
-  const activePresets = serverPresets.length >= 4 ? serverPresets : BUILTIN_TRIAGE_PRESETS;
+  const fictional = {tender:false, award:false};
+  const activePresets = BUILTIN_TRIAGE_PRESETS;
   for (const preset of activePresets) {
     const btn = node("button", "", "preset-btn");
     btn.type = "button";
-    btn.append(node("strong", preset.label || preset.title || "Scenario"), node("span", preset.description || preset.note || ""));
+    btn.append(node("strong", preset.title), node("span", preset.note));
     btn.onclick = () => {
       switchMode(preset.kind);
-      const v = preset.payload || preset.values || {};
+      fictional[preset.kind] = true;
+      if (preset.kind === "award") id("triageFictionalBurst").hidden = false;
+      const v = preset.values;
       if (preset.kind === "tender") {
         id("triageTenderTitle").value = v.notice_title || v.title || "";
         if ([...clsSelect.options].some(o => o.value === v.classification)) clsSelect.value = v.classification;
@@ -3204,149 +3589,155 @@ async function initLiveTriageIfNeeded() {
         awardModeSelect.value = v.procurement_mode || "";
         if (burstInput) burstInput.value = v.vendor_category_30d_override != null ? String(v.vendor_category_30d_override) : "";
         pendingShareOverride = v.vendor_share_pct_override ?? null;
-        updateVendorHint();
+        vendorHint.hidden = true;
+        vendorInput.removeAttribute("list");
         runAwardTriage();
       }
     };
     presetsWrap.append(btn);
   }
 
-  async function runTenderTriage() {
-    const payload = {
-      title:id("triageTenderTitle").value.trim() || "Draft Tagum Tender Notice",
-      notice_title:id("triageTenderTitle").value.trim() || "Draft Tagum Tender Notice",
+  const feedback = id("triageFeedback");
+  const formByKind = kind => id(kind === "tender" ? "triageTenderForm" : "triageAwardForm");
+  for (const kind of ["tender", "award"]) {
+    formByKind(kind).addEventListener("input", () => {
+      // In-flight results belong to the exact submitted draft, never to edited form inputs.
+      requestId += 1;
+      feedback.textContent = "Draft updated. Submit it to score this version.";
+      drawTriageUnavailable("Draft edited", "Resubmit the draft to compute a new result.", fictional[kind]);
+    });
+  }
+
+  async function submitTriage(kind, payload) {
+    const currentRequest = ++requestId;
+    feedback.textContent = "";
+    if (!serverReviewMode || document.documentElement.dataset.reviewMode === "demo") {
+      drawTriageUnavailable("Scoring unavailable", "Open a local workbench with scoring enabled.", payload.fictional);
+      return;
+    }
+    drawTriageUnavailable("Scoring draft", "Waiting for the local screening engine.", payload.fictional);
+    let response;
+    let raw;
+    try {
+      response = await fetch("/api/xai/score-" + kind, {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+      });
+      raw = await response.json().catch(() => null);
+    } catch {
+      if (currentRequest !== requestId) return;
+      feedback.textContent = "Could not reach the screening engine. Your inputs have not changed.";
+      drawTriageUnavailable("Scoring unavailable", "Try again when the local engine is available.", payload.fictional);
+      return;
+    }
+    if (currentRequest !== requestId) return;
+    if (!response.ok) {
+      const inputError = response.status === 400 || response.status === 422;
+      const message = inputError && typeof raw?.error === "string" ? raw.error :
+        inputError ? "Review the submitted fields and retry." : "The screening service did not return a usable result. Try again later.";
+      feedback.textContent = message;
+      drawTriageUnavailable(inputError ? "Check your inputs" : "Scoring unavailable", message, payload.fictional);
+      return;
+    }
+    const result = normalizeLiveScoreResponse(kind, raw, payload);
+    if (!result) {
+      const abstained = raw?.status === "abstained" || raw?.scoring_status === "insufficient_history" || raw?.scoring_status === "not_assessable";
+      const reason = abstained && typeof raw.reason === "string"
+        ? raw.reason : "The engine did not supply a complete model result.";
+      feedback.textContent = reason;
+      drawTriageUnavailable(abstained ? "Not assessable" : "Scoring unavailable", reason, payload.fictional);
+      return;
+    }
+    badge.className = "pill teal";
+    badge.textContent = "Local scoring engine ready";
+    feedback.textContent = "Scoring complete for the submitted draft.";
+    renderTriageDiagnostic(kind, result);
+  }
+
+  function failValidation(kind, message) {
+    requestId += 1;
+    feedback.textContent = message;
+    drawTriageUnavailable("Check your inputs", message, fictional[kind]);
+  }
+
+  function runTenderTriage() {
+    if (!formByKind("tender").reportValidity() || !id("triageTenderTitle").value.trim()) {
+      failValidation("tender", "Enter valid tender details in the marked fields.");
+      return;
+    }
+    const publication = id("triageTenderPubDate").value;
+    const closing = id("triageTenderCloseDate").value;
+    const windowDays = Number(id("triageTenderWindow").value);
+    const dateDays = (Date.parse(closing + "T00:00:00Z") - Date.parse(publication + "T00:00:00Z")) / 86400000;
+    if (dateDays !== windowDays || dateDays < 1) {
+      failValidation("tender", "Closing must follow publication, and the entered bid window must match the date difference.");
+      return;
+    }
+    submitTriage("tender", {
+      notice_title:id("triageTenderTitle").value.trim(),
       classification:clsSelect.value,
       procurement_mode:modeSelect.value,
-      approved_budget_php:Math.max(1, Number(id("triageTenderBudget").value) || 100000),
-      abc_php:Math.max(1, Number(id("triageTenderBudget").value) || 100000),
-      published_date:id("triageTenderPubDate").value || "2026-09-27",
-      closing_date:id("triageTenderCloseDate").value || "2026-09-30",
-      notice_window_days:Math.max(1, Number(id("triageTenderWindow").value) || 3),
-      bid_window_days:Math.max(1, Number(id("triageTenderWindow").value) || 3)
-    };
-    id("triageFeedback").textContent = "";
-    if (serverReviewMode) {
-      try {
-        const res = await fetch("/api/xai/score-tender", {
-          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
-        });
-        if (res.ok) {
-          const raw = await res.json();
-          badge.className = "pill teal";
-          badge.textContent = "Live Dual-Forest XAI Engine Ready";
-          renderTriageDiagnostic("tender", normalizeLiveScoreResponse("tender", raw, payload));
-          return;
-        }
-      } catch { /* fall through to offline empirical screen */ }
-      badge.className = "pill amber";
-      badge.textContent = "Offline Empirical Screening Mode";
-    }
-    renderTriageDiagnostic("tender", offlineScreenTender(payload));
+      approved_budget_php:Number(id("triageTenderBudget").value),
+      published_date:publication, closing_date:closing, notice_window_days:windowDays,
+      fictional:fictional.tender,
+    });
   }
 
-  async function runAwardTriage() {
-    const abcVal = Number(id("triageAwardAbc").value);
-    const rawBurst = burstInput ? burstInput.value.trim() : "";
-    const parsedBurst = rawBurst !== "" && Number.isFinite(Number(rawBurst)) ? Math.max(0, Math.round(Number(rawBurst))) : null;
-    const payload = {
-      title:id("triageAwardTitle").value.trim() || "Draft Tagum Contract Award",
-      award_title:id("triageAwardTitle").value.trim() || "Draft Tagum Contract Award",
-      notice_title:id("triageAwardTitle").value.trim() || "Draft Tagum Contract Award",
-      awardee_name:id("triageAwardVendor").value.trim(),
-      vendor_name:id("triageAwardVendor").value.trim(),
+  function runAwardTriage() {
+    if (!formByKind("award").reportValidity() ||
+        !id("triageAwardTitle").value.trim() || !vendorInput.value.trim()) {
+      failValidation("award", "Enter valid award details in the marked fields.");
+      return;
+    }
+    if (fictional.award && !vendorInput.value.startsWith("Fictional Training Supplier ")) {
+      failValidation("award", "Keep the fictional supplier or reset the form before screening a real name.");
+      return;
+    }
+    const abcInput = id("triageAwardAbc").value;
+    submitTriage("award", {
+      award_title:id("triageAwardTitle").value.trim(),
+      awardee_name:vendorInput.value.trim(),
       category:awardCatSelect.value,
-      business_category:awardCatSelect.value,
-      contract_amount:Math.max(1, Number(id("triageAwardAmount").value) || 100000),
-      amount_php:Math.max(1, Number(id("triageAwardAmount").value) || 100000),
-      award_date:id("triageAwardDate").value || "2025-09-28",
-      approved_budget_php:abcVal > 0 ? abcVal : null,
-      abc_php:abcVal > 0 ? abcVal : null,
+      contract_amount:Number(id("triageAwardAmount").value),
+      award_date:id("triageAwardDate").value,
+      approved_budget_php:abcInput === "" ? null : Number(abcInput),
       procurement_mode:awardModeSelect.value || null,
-      vendor_category_30d_override:parsedBurst,
-      vendor_share_pct_override:pendingShareOverride
-    };
-    id("triageFeedback").textContent = "";
-    if (serverReviewMode) {
-      try {
-        const res = await fetch("/api/xai/score-award", {
-          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
-        });
-        if (res.ok) {
-          const raw = await res.json();
-          badge.className = "pill teal";
-          badge.textContent = "Live Dual-Forest XAI Engine Ready";
-          renderTriageDiagnostic("award", normalizeLiveScoreResponse("award", raw, payload));
-          return;
-        }
-      } catch { /* fall through to offline empirical screen */ }
-      badge.className = "pill amber";
-      badge.textContent = "Offline Empirical Screening Mode";
-    }
-    renderTriageDiagnostic("award", offlineScreenAward(payload));
+      vendor_category_30d_override:!fictional.award || burstInput.value === "" ? null : Number(burstInput.value),
+      vendor_share_pct_override:fictional.award ? pendingShareOverride : null,
+      fictional:fictional.award,
+    });
   }
 
-  id("triageTenderForm").onsubmit = e => { e.preventDefault(); runTenderTriage(); };
-  id("triageAwardForm").onsubmit = e => { e.preventDefault(); runAwardTriage(); };
-  id("triageTenderReset").onclick = () => BUILTIN_TRIAGE_PRESETS[0] && presetsWrap.children[0]?.click();
-  id("triageAwardReset").onclick = () => BUILTIN_TRIAGE_PRESETS[2] && presetsWrap.children[2]?.click();
+  function resetTriage(kind) {
+    requestId += 1;
+    fictional[kind] = false;
+    formByKind(kind).reset();
+    if (kind === "award") {
+      pendingShareOverride = null;
+      id("triageFictionalBurst").hidden = true;
+      vendorInput.setAttribute("list", "triageVendorList");
+      vendorHint.hidden = true;
+    }
+    feedback.textContent = "";
+    drawTriageUnavailable("No result yet", "Enter a draft or choose a fictional example.");
+  }
 
-  presetsWrap.children[0]?.click();
+  formByKind("tender").onsubmit = e => { e.preventDefault(); runTenderTriage(); };
+  formByKind("award").onsubmit = e => { e.preventDefault(); runAwardTriage(); };
+  id("triageTenderReset").onclick = () => resetTriage("tender");
+  id("triageAwardReset").onclick = () => resetTriage("award");
+  refreshTriageHealth();
 }
 
 /* ---------- TAB 4: XAI & VENDOR LAB ---------- */
-function buildEmpiricalSurface(kind, fx, fy) {
-  const model = modelForKind(kind);
-  const rows = kind === "dpwh" ? (data.projects || []) : model.records;
-  const vecs = rows.map(r => featureVectorForRecord(kind, r));
-  const xs = vecs.map(v => v[fx]).sort((a,b) => a - b);
-  const ys = vecs.map(v => v[fy]).sort((a,b) => a - b);
-  const xMin = xs[Math.floor(xs.length * 0.01)] ?? -1;
-  const xMax = xs[Math.floor(xs.length * 0.99)] ?? 1;
-  const yMin = ys[Math.floor(ys.length * 0.01)] ?? -1;
-  const yMax = ys[Math.floor(ys.length * 0.99)] ?? 1;
-  const spanX = Math.max(xMax - xMin, 0.2);
-  const spanY = Math.max(yMax - yMin, 0.2);
-  const n = 24;
-  const xGrid = Array.from({length:n}, (_, i) => xMin - 0.06 * spanX + (1.12 * spanX * i) / (n - 1));
-  const yGrid = Array.from({length:n}, (_, i) => yMin - 0.06 * spanY + (1.12 * spanY * i) / (n - 1));
-  const ifScores = Array.from({length:n}, () => Array(n).fill(0.45));
-  const eifScores = Array.from({length:n}, () => Array(n).fill(0.45));
-
-  const sample = rows.length > 420 ? rows.filter((_, idx) => idx % Math.ceil(rows.length / 420) === 0 || rows[idx].review) : rows;
-  const sVecs = sample.map(r => featureVectorForRecord(kind, r));
-
-  for (let yi = 0; yi < n; yi++) {
-    for (let xi = 0; xi < n; xi++) {
-      const gx = xGrid[xi], gy = yGrid[yi];
-      let wSum = 0, sIf = 0, sEif = 0;
-      for (let k = 0; k < sample.length; k++) {
-        const dx = (gx - sVecs[k][fx]) / spanX;
-        const dy = (gy - sVecs[k][fy]) / spanY;
-        const d2 = dx * dx + dy * dy;
-        const w = Math.exp(-d2 * 9.5) + 1e-4 / (0.02 + d2);
-        wSum += w;
-        sIf += w * sample[k].anomaly_score;
-        sEif += w * sample[k].extended_score;
-      }
-      ifScores[yi][xi] = sIf / wSum;
-      eifScores[yi][xi] = sEif / wSum;
-    }
-  }
-  const exMeans = [0,1,2,3,4].map(j => rows.reduce((acc, r) => acc + Math.abs(r.exiffi?.[j] || 0), 0));
-  const exTotal = Math.max(exMeans.reduce((a,b) => a + b, 0), 1e-6);
-  return {
-    fx, fy,
-    fx_name:model.features[fx],
-    fy_name:model.features[fy],
-    x_grid:xGrid,
-    y_grid:yGrid,
-    if_scores:ifScores,
-    eif_scores:eifScores,
-    if_cutoff:model.cutoffs["Isolation Forest"],
-    eif_cutoff:model.cutoffs["Extended Isolation Forest"],
-    exiffi_pair_share:(exMeans[fx] + exMeans[fy]) / exTotal,
-    empirical:true
-  };
+function hasComputedSurface(surf) {
+  const x = surf?.x_grid, y = surf?.y_grid;
+  if (![x, y].every(grid => Array.isArray(grid) && grid.length >= 2 && grid.every(Number.isFinite)) ||
+      ![surf.if_cutoff, surf.eif_cutoff].every(Number.isFinite)) return false;
+  return [surf.if_scores, surf.eif_scores].every(grid =>
+    Array.isArray(grid) && grid.length === y.length && grid.every(row =>
+      Array.isArray(row) && row.length === x.length && row.every(Number.isFinite)
+    )
+  );
 }
 
 function transposeSurface(surf) {
@@ -3365,13 +3756,14 @@ function transposeSurface(surf) {
 }
 
 async function resolveSurface(kind, fx, fy) {
+  if (kind === "dpwh" && !dpwhHasScores) return null;
   const cacheKey = kind + ":" + fx + ":" + fy;
   if (labState.surfaceCache.has(cacheKey)) return labState.surfaceCache.get(cacheKey);
   const model = modelForKind(kind);
   if (Array.isArray(model.surfaces)) {
-    const direct = model.surfaces.find(s => s.fx === fx && s.fy === fy);
+    const direct = model.surfaces.find(s => s.fx === fx && s.fy === fy && hasComputedSurface(s));
     if (direct) { labState.surfaceCache.set(cacheKey, direct); return direct; }
-    const swapped = model.surfaces.find(s => s.fx === fy && s.fy === fx);
+    const swapped = model.surfaces.find(s => s.fx === fy && s.fy === fx && hasComputedSurface(s));
     if (swapped) {
       const tr = transposeSurface(swapped);
       labState.surfaceCache.set(cacheKey, tr);
@@ -3383,16 +3775,14 @@ async function resolveSurface(kind, fx, fy) {
       const r = await fetch("/api/xai/surface?kind=" + encodeURIComponent(kind) + "&fx=" + fx + "&fy=" + fy);
       if (r.ok) {
         const liveSurf = await r.json();
-        if (Array.isArray(liveSurf?.x_grid) && Array.isArray(liveSurf?.if_scores)) {
+        if (hasComputedSurface(liveSurf)) {
           labState.surfaceCache.set(cacheKey, liveSurf);
           return liveSurf;
         }
       }
-    } catch { /* fallback to empirical grid */ }
+    } catch { /* A missing engine is not a computed surface. */ }
   }
-  const emp = buildEmpiricalSurface(kind, fx, fy);
-  labState.surfaceCache.set(cacheKey, emp);
-  return emp;
+  return null;
 }
 
 function surfaceColor(val, cutoff, isDiff) {
@@ -3431,13 +3821,29 @@ async function renderSurfaceExplorer() {
   if (labState.model !== kind || labState.fx !== fx || labState.fy !== fy) return;
 
   const pairBadge = id("surfacePairBadge");
+  const canvas = id("surfaceCanvas");
+  const choice = id("surfaceRecordChoice");
+  if (!surf) {
+    pairBadge.textContent = kind === "dpwh" && !dpwhHasScores
+      ? DPWH_SCORE_UNAVAILABLE : "No computed grid for this pair";
+    canvas.hidden = true;
+    plottedSurfacePoints = [];
+    choice.replaceChildren();
+    option(choice, "Unavailable for this pair", "");
+    choice.disabled = true;
+    id("surfacePointDetail").replaceChildren(node("p", kind === "dpwh" && !dpwhHasScores
+      ? "Project dates, locations and source links are still available in Infrastructure."
+      : "Choose a precomputed feature pair or run the local scoring engine to inspect this surface."));
+    return;
+  }
+  canvas.hidden = false;
+  choice.disabled = false;
   const pairShare = typeof surf.exiffi_pair_share === "number" ? pct(surf.exiffi_pair_share, 1) : "—";
-  pairBadge.textContent = "ExIFFI pair share: " + pairShare + (surf.empirical ? " · Empirical grid" : " · Exact forest grid");
+  pairBadge.textContent = "ExIFFI pair share: " + pairShare + " · Computed grid";
 
   const isDiff = labState.view === "diff";
   id("surfaceGradBar").className = "grad-bar " + (isDiff ? "diff" : "score");
 
-  const canvas = id("surfaceCanvas");
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const dpr = window.devicePixelRatio || 1;
@@ -3458,11 +3864,8 @@ async function renderSurfaceExplorer() {
   const cutoff = labState.view === "if" ? surf.if_cutoff : surf.eif_cutoff;
 
   const gridVal = (yi, xi) => {
-    const ifRow = surf.if_scores[yi] || [];
-    const eifRow = surf.eif_scores[yi] || [];
-    if (labState.view === "if") return numOr(ifRow[xi], 0.45);
-    if (labState.view === "eif") return numOr(eifRow[xi], 0.45);
-    return numOr(eifRow[xi], 0.45) - numOr(ifRow[xi], 0.45);
+    const a = surf.if_scores[yi][xi], b = surf.eif_scores[yi][xi];
+    return labState.view === "if" ? a : labState.view === "eif" ? b : b - a;
   };
 
   const offscreen = document.createElement("canvas");
@@ -3518,7 +3921,7 @@ async function renderSurfaceExplorer() {
     ctx.restore();
   }
 
-  const rows = kind === "dpwh" ? (data.projects || []) : model.records;
+  const rows = kind === "dpwh" ? (data.projects || []).filter(dpwhExplanationAvailable) : model.records;
   const keyField = kind === "award" ? "record_id" : kind === "tender" ? "bid_reference" : "dpwh_contract_id";
   if (!labState.selectedId || !rows.some(r => r[keyField] === labState.selectedId)) {
     labState.selectedId = (rows.find(r => r.review) || rows[0])?.[keyField] || null;
@@ -3536,6 +3939,11 @@ async function renderSurfaceExplorer() {
       flagged:labState.view === "eif" ? d.extended_review : (d.review || d.extended_review)
     };
   });
+
+  choice.replaceChildren();
+  option(choice, "Choose a record", "");
+  for (const pt of plottedSurfacePoints) option(choice, reviewViews[kind].title(pt.d) + " · " + pt.id, pt.id);
+  choice.value = labState.selectedId || "";
 
   for (const pt of plottedSurfacePoints) {
     if (pt.id === labState.selectedId) continue;
@@ -3604,7 +4012,7 @@ function renderSurfacePointDetail(kind, pt, model) {
   const box = id("surfacePointDetail");
   box.replaceChildren();
   if (!pt) {
-    box.append(node("h3", "Select a plotted Tagum record"), node("p", "Click any point on the 2D surface to inspect its feature coordinates, dual-forest scores, and jump to case review.", "sub"));
+    box.append(node("h3", "Select a plotted Tagum record"), node("p", "Choose a record from the selector, or click a point, to inspect its model scores and jump to case review.", "sub"));
     return;
   }
   const d = pt.d;
@@ -3636,6 +4044,10 @@ function renderGlobalImportance(kind) {
   id("globalImpTender").setAttribute("aria-pressed", String(kind === "tender"));
   id("globalImpDpwh").setAttribute("aria-pressed", String(kind === "dpwh"));
 
+  if (kind === "dpwh" && (!dpwhAllScored || !(data.projects || []).every(dpwhExplanationAvailable))) {
+    id("globalImpChart").replaceChildren(node("p", "Complete computed infrastructure explanations are not available in this snapshot.", "case-note"));
+    return;
+  }
   const model = modelForKind(kind);
   const rows = kind === "dpwh" ? (data.projects || []) : model.records;
   const n = Math.max(rows.length, 1);
@@ -3923,6 +4335,8 @@ function populateSurfaceAxisSelects() {
   const sx = id("surfaceFx"), sy = id("surfaceFy");
   sx.replaceChildren();
   sy.replaceChildren();
+  sx.disabled = sy.disabled = !model;
+  if (!model) return;
   model.features.forEach((f, idx) => {
     option(sx, f, String(idx));
     option(sy, f, String(idx));
@@ -3968,6 +4382,10 @@ function renderXaiLab() {
       labState.view = id("surfaceView").value;
       renderSurfaceExplorer();
     };
+    id("surfaceRecordChoice").addEventListener("change", event => {
+      labState.selectedId = event.target.value || null;
+      renderSurfaceExplorer();
+    });
     id("surfaceCanvas").addEventListener("click", event => {
       const rect = id("surfaceCanvas").getBoundingClientRect();
       const mx = event.clientX - rect.left;
@@ -4022,12 +4440,15 @@ function projectFilter() {
   return (data.projects || []).filter(d => (
     (!area || (area === "unmapped" ? !d.barangay : d.barangay === area)) &&
     (!id("dpwhFlood").checked || d.flood_map_project_id) &&
-    (!id("dpwhFlagsOnly").checked || d.review) &&
+    (!dpwhHasScores || !id("dpwhFlagsOnly").checked || (dpwhScoreAvailable(d) && d.review)) &&
     matchesReviewStatus("dpwh", d) &&
     (!term || [d.title, d.dpwh_contract_id, d.status, d.barangay, d.type_of_work, d.flood_map_project_id, d.flood_map_component_id].some(item => clean(item).includes(term)))
   )).sort((a, b) => {
     const mode = id("dpwhSort").value;
-    if (mode === "xai") return (b.anomaly_score ?? 0) - (a.anomaly_score ?? 0) || a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
+    if (mode === "xai" && dpwhHasScores) {
+      const sc = d => dpwhScoreAvailable(d) ? d.anomaly_score : -1;
+      return sc(b) - sc(a) || a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
+    }
     if (mode === "variance") return (b.variance_days ?? -Infinity) - (a.variance_days ?? -Infinity) || b.infra_year - a.infra_year;
     if (mode === "cost") return (b.contract_cost_php ?? b.abc_php ?? 0) - (a.contract_cost_php ?? a.abc_php ?? 0);
     return b.infra_year - a.infra_year || a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
@@ -4035,7 +4456,7 @@ function projectFilter() {
 }
 
 function getBarangayRollups() {
-  if (Array.isArray(data.dpwh?.barangay_summary) && data.dpwh.barangay_summary.length) {
+  if (dpwhAllScored && Array.isArray(data.dpwh?.barangay_summary) && data.dpwh.barangay_summary.length) {
     return new Map(data.dpwh.barangay_summary.map(row => [row.barangay, row]));
   }
   const map = new Map();
@@ -4046,7 +4467,7 @@ function getBarangayRollups() {
     if (!p.barangay || !map.has(p.barangay)) continue;
     const b = map.get(p.barangay);
     b.project_count += 1;
-    if (p.review) b.flagged_count += 1;
+    if (dpwhScoreAvailable(p) && p.review) b.flagged_count += 1;
     if (p.flood_map_project_id) b.flood_linked_count += 1;
     if (typeof p.variance_days === "number") { b.delay_sum += Math.max(0, p.variance_days); b.delay_n += 1; }
     b.total_cost_php += numOr(p.contract_cost_php ?? p.abc_php, 0);
@@ -4063,7 +4484,8 @@ function drawProjectDetail(d) {
     detail.replaceChildren(node("span", "Select a project point or barangay polygon to view location evidence and rollup metrics."));
     return;
   }
-  const heading = node("strong", d.dpwh_contract_id + " · " + (d.barangay || "Unmapped") + " · IF " + d.anomaly_score.toFixed(4));
+  const scoreLabel = dpwhScoreAvailable(d) ? "IF " + d.anomaly_score.toFixed(4) : "Not scored";
+  const heading = node("strong", d.dpwh_contract_id + " · " + (d.barangay || "Unmapped") + " · " + scoreLabel);
   detail.replaceChildren(heading, node("div", (d.location_basis || "Location record") + " · " + (d.status || "Status unavailable")));
   if (d.flood_map_project_id) {
     detail.append(node("div", "Flood-map project " + d.flood_map_project_id + " · Component " + d.flood_map_component_id));
@@ -4081,7 +4503,7 @@ function drawProjectInspector(d) {
     container.append(node("h2", "No DPWH project selected"), node("p", "Select a contract row from the DPWH project queue or click a map marker above.", "sub"));
     return;
   }
-  const model = data.dpwh;
+  const model = dpwhModel;
   const title = d.title || d.dpwh_contract_id;
   const subtitle = d.dpwh_contract_id + " · " + (d.barangay || "Unmapped") + " · " + (d.type_of_work || "Infrastructure") + " (" + d.infra_year + ")";
   const facts = [
@@ -4091,6 +4513,31 @@ function drawProjectInspector(d) {
     ["Schedule variance", d.variance_days == null ? "Unavailable" : signed(d.variance_days, 0) + " calendar days"],
     ["Location & flood link", (d.barangay || "Unmapped") + (d.flood_map_project_id ? " · Flood ID " + d.flood_map_project_id : " · Standard DPWH"), false]
   ];
+  const sourceOnly = () => {
+    const target = id("printDossier");
+    target.replaceChildren(node("h1", "DPWH source brief"), node("h2", title), node("p", subtitle),
+      node("p", "Snapshot: " + (data.snapshot_id || "unavailable")),
+      node("p", dpwhScoreAvailable(d)
+        ? "Complete computed explanations are not available; this brief reports source facts only."
+        : DPWH_SCORE_UNAVAILABLE), factBlock(facts));
+    if (/^[a-zA-Z0-9]+$/.test(d.dpwh_contract_id || "")) {
+      target.append(externalLink("Open DPWH portal", d.source_url || ("https://transparency.dpwh.gov.ph/projects/" + d.dpwh_contract_id)));
+    }
+  };
+  if (!dpwhExplanationAvailable(d)) {
+    const scored = dpwhScoreAvailable(d);
+    drawCaseHeading(container, "dpwh", d, title, subtitle, scored ? "Precomputed score · explanations unavailable" : "Not scored");
+    drawCaseActions(container, "dpwh", d, sourceOnly);
+    container.append(factBlock(facts));
+    if (scored) container.append(factBlock([
+      ["Isolation Forest score", d.anomaly_score.toFixed(4)],
+      ["Extended Isolation Forest score", d.extended_score.toFixed(4)]
+    ]));
+    container.append(node("p", scored ? "Complete computed explanations are not available for this record."
+      : DPWH_SCORE_UNAVAILABLE, "case-note"));
+    drawCaseReview(container, "dpwh", d);
+    return;
+  }
   const inputs = [
     [(d.cost_abc_ratio != null ? pct(d.cost_abc_ratio, 2) + " cost-to-ABC ratio" : "Cost ratio unavailable"),
       "Compare bid discount and final contract cost against Approved Budget for the Contract and Variation Orders."],
@@ -4117,11 +4564,21 @@ function drawProjectInspector(d) {
   drawRecourseAndWhatIf(container, "dpwh", d, model, null);
   drawPeerComparators(container, "dpwh", d);
   drawCaseReview(container, "dpwh", d);
-  refreshPrint();
 }
 
 function renderProjects(focusKey = null) {
   if (id("infrastructure").hidden) return;
+  const status = id("dpwhScoreStatus");
+  status.hidden = dpwhAllScored;
+  status.textContent = !dpwhHasScores ? DPWH_SCORE_UNAVAILABLE + " Project records and map are descriptive."
+    : dpwhAllScored ? "" : "Some projects have no computed score in this snapshot.";
+  id("dpwhFlaggedLegend").hidden = id("dpwhWithinLegend").hidden = !dpwhHasScores;
+  id("dpwhUnscoredLegend").hidden = dpwhAllScored;
+  id("dpwhFlagsOnly").disabled = !dpwhHasScores;
+  id("dpwhSort").querySelector('option[value="xai"]').disabled = !dpwhHasScores;
+  id("dpwhChoropleth").querySelector('option[value="flags"]').disabled = !dpwhHasScores;
+  if (!dpwhHasScores && id("dpwhSort").value === "xai") id("dpwhSort").value = "recent";
+  if (!dpwhHasScores && id("dpwhChoropleth").value === "flags") id("dpwhChoropleth").value = "count";
   const filtered = projectFilter();
   projectState.page = Math.min(projectState.page, Math.max(0, Math.ceil(filtered.length / projectPageSize) - 1));
   const first = projectState.page * projectPageSize;
@@ -4151,10 +4608,12 @@ function renderProjects(focusKey = null) {
     addCell(row, d.variance_days == null ? "—" : signed(d.variance_days, 0) + " d", "num");
     addCell(row, d.cost_abc_ratio == null ? "—" : pct(d.cost_abc_ratio, 2), "num hide-small");
     const xCell = addCell(row, "", "num");
-    xCell.append(
-      node("strong", d.anomaly_score.toFixed(4)),
-      node("div", d.review ? "Flagged" : "Inlier", "small")
-    );
+    if (dpwhScoreAvailable(d)) {
+      xCell.append(node("strong", d.anomaly_score.toFixed(4)),
+        node("div", d.review ? "Flagged" : "Below cutoff", "small"));
+    } else {
+      xCell.append(node("span", "Not scored", "small"));
+    }
     table.append(row);
     if (d.dpwh_contract_id === focusKey) select.focus({preventScroll:true});
   }
@@ -4165,7 +4624,8 @@ function renderProjects(focusKey = null) {
   }
   id("dpwhRange").textContent = pageText(projectState.page, projectPageSize, filtered.length, "projects");
   id("dpwhTotal").textContent = number.format(filtered.length);
-  id("dpwhFlagCount").textContent = number.format(filtered.filter(d => d.review).length);
+  id("dpwhFlagCount").textContent = dpwhHasScores
+    ? number.format(filtered.filter(d => dpwhScoreAvailable(d) && d.review).length) : "Not scored";
   id("dpwhMapped").textContent = number.format(filtered.filter(d => d.barangay).length);
   id("dpwhDates").textContent = number.format(filtered.filter(d => d.variance_days != null).length);
   id("dpwhPrev").disabled = projectState.page === 0;
@@ -4253,11 +4713,13 @@ function drawMap(filtered) {
   if (chosen) placed.push(chosen);
   for (const {d, x, y} of placed) {
     const active = d.dpwh_contract_id === projectState.selected;
+    const scored = dpwhScoreAvailable(d);
+    const flagged = scored && d.review;
     ctx.beginPath();
-    ctx.arc(x, y, active ? 6.2 : d.review ? 3.8 : 2.7, 0, 2 * Math.PI);
-    ctx.fillStyle = active ? "#b84314" : d.review ? "#d6651e" : "#146b62cc";
+    ctx.arc(x, y, active ? 6.2 : flagged ? 3.8 : 2.7, 0, 2 * Math.PI);
+    ctx.fillStyle = active ? "#234b6c" : flagged ? "#d6651e" : scored ? "#146b62cc" : "#768697";
     ctx.fill();
-    if (active || d.review) {
+    if (active || flagged) {
       ctx.lineWidth = active ? 2 : 0.9;
       ctx.strokeStyle = "#fff";
       ctx.stroke();
@@ -4303,7 +4765,7 @@ id("map").addEventListener("click", event => {
     detail.replaceChildren(
       node("strong", "Barangay " + hitArea.name),
       node("div", number.format(rollup?.project_count || 0) + " DPWH projects · " +
-        number.format(rollup?.flagged_count || 0) + " XAI flags · Mean delay " +
+        (dpwhHasScores ? number.format(rollup?.flagged_count || 0) + " XAI flags" : "Not scored") + " · Mean delay " +
         numOr(rollup?.mean_variance_days, 0).toFixed(1) + "d · " +
         number.format(rollup?.flood_linked_count || 0) + " flood-linked")
     );
@@ -4360,11 +4822,21 @@ function renderCoverage() {
 
 function renderValidation(kind) {
   const model = modelForKind(kind);
-  const m = model.metrics || {};
   id("awardValidation").setAttribute("aria-pressed", String(kind === "award"));
   id("tenderValidation").setAttribute("aria-pressed", String(kind === "tender"));
   id("dpwhValidation").setAttribute("aria-pressed", String(kind === "dpwh"));
 
+  const dpwhMetrics = model?.metrics;
+  if (kind === "dpwh" && (!dpwhAllScored || !["maximum_shap_error", "n_flags", "n_extended_flags", "n_both"].every(key => Number.isFinite(dpwhMetrics?.[key])))) {
+    id("splitNote").textContent = !dpwhHasScores ? DPWH_SCORE_UNAVAILABLE : "Infrastructure validation is incomplete in this snapshot.";
+    id("splitTable").replaceChildren();
+    id("explanationMetrics").replaceChildren(node("p", "No complete infrastructure validation metrics to show.", "small"));
+    id("stressCard").hidden = true;
+    id("stressNote").textContent = "";
+    id("stressTable").replaceChildren();
+    return;
+  }
+  const m = model.metrics || {};
   const cutoff = model.cutoffs["Isolation Forest"];
   if (Array.isArray(model.periods) && model.periods.length >= 3) {
     const periodNames = ["Warm-up", "Training", "Calibration", "Evaluation"];
@@ -4441,7 +4913,7 @@ id("allTenderCount").textContent = number.format(data.coverage.official_tenders)
 
 for (const [kind, controls] of [
   ["award", ["awardSearch", "awardCategory", "awardXaiFilter", "awardReviewStatus", "flagsOnly", "awardLinked"]],
-  ["tender", ["tenderSearch", "tenderMode", "tenderXaiFilter", "tenderReviewStatus", "tenderFlagsOnly"]]
+  ["tender", ["tenderSearch", "tenderMode", "tenderXaiFilter", "tenderReviewStatus", "tenderFlagsOnly", "tenderBudgetOnly"]]
 ]) {
   const state = reviewViews[kind].state;
   reviewStatuses.forEach((label, value) => option(id(kind + "ReviewStatus"), label, value));
@@ -4455,6 +4927,11 @@ for (const [kind, controls] of [
   id(kind + "Next").onclick = () => { state.page++; renderReview(kind); };
   id(kind + "Reset").onclick = () => { resetReviewFilters(kind); renderReview(kind); };
 }
+
+id("shortcutTender").onclick = () => openReviewSearch("tender");
+id("shortcutAward").onclick = () => openReviewSearch("award");
+id("tenderLens").addEventListener("change", () => setTenderLens(id("tenderLens").value));
+updateTenderLensControls();
 
 ["dpwhSearch", "dpwhBarangay", "dpwhSort", "dpwhFlood", "dpwhFlagsOnly", "dpwhReviewStatus", "dpwhChoropleth"].forEach(control => id(control).addEventListener(
   control === "dpwhSearch" ? "input" : "change",
@@ -4477,12 +4954,13 @@ window.addEventListener("bantayhealth", event => {
     const badge = id("triageModeBadge");
     if (badge && triageInitialized) {
       badge.className = "pill " + (triageState.liveAvailable ? "teal" : "amber");
-      badge.textContent = triageState.liveAvailable ? "Live Dual-Forest XAI Engine Ready" : "Offline Empirical Screening Mode";
+      badge.textContent = triageState.liveAvailable ? "Local scoring engine ready" : "Live scoring unavailable";
     }
   }
   if (!id("infrastructure").hidden) renderProjects();
 });
 
+initializeEvidenceWorkspace();
 initializeReviewWorkflow();
 refreshReviewStatusQueues();
 drawTimeline();

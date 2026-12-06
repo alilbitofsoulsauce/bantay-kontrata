@@ -2,11 +2,14 @@
 
 import argparse
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+from functools import lru_cache
+import gzip
 from hashlib import sha256
 import hmac
 from importlib.util import find_spec
+from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
@@ -20,6 +23,9 @@ from urllib.parse import urlsplit
 from flask import Flask, Response, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from release_bundle import (
+    DASHBOARD_PATH, active_release, case_fingerprints, is_digest, json_bytes, model_inputs,
+)
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DASHBOARD = ROOT / "review" / "Bantay_Kontrata_Dashboard.html"
@@ -47,7 +53,7 @@ MAX_SURFACE_GRID = 36
 MAX_FEATURE_INDEX = 4
 
 SNAPSHOT_MISMATCH_ERROR = "This app serves a different data snapshot. Reopen the app dashboard."
-REVIEW_TOKEN_ERROR = "Enter the team review access token in Saved reviews to save changes."
+REVIEW_TOKEN_ERROR = "Enter the team review access token in Saved reviews to access reviews."
 
 _UNSET = object()
 
@@ -64,6 +70,8 @@ class DashboardSnapshot:
     snapshot_id: str
     keys: set[str]
     counts: dict[str, int]
+    fingerprints: dict[str, str]
+    expected_inputs: dict[str, Any] | None
 
 
 @dataclass(frozen=True)
@@ -76,26 +84,32 @@ class ServerConfig:
     trusted_hosts: list[str] | None
     is_trusted_proxy: bool
     review_token: str
+    review_mode: str
 
 
 class XAIProvider:
     """Thread-safe lazy provider decoupling Flask routes from concrete LiveXAIEngine setup."""
 
-    def __init__(self, data_dir: Path, injected_engine: Any | None = None) -> None:
+    def __init__(
+        self, data_dir: Path, injected_engine: Any | None = None, *, blocked_reason: str = "",
+    ) -> None:
         self._data_dir = data_dir
+        self.blocked_reason = blocked_reason
         self._engine = injected_engine
         self._lock = threading.Lock()
 
     @property
     def is_warmed(self) -> bool:
         """Return True when an XAI engine instance is loaded and warmed in memory."""
-        if self._engine is None:
+        if self.blocked_reason or self._engine is None:
             return False
         loaded_flag = getattr(self._engine, "_loaded", True)
         return bool(loaded_flag) if isinstance(loaded_flag, bool) else True
 
     def is_available(self) -> bool:
         """Check whether Live XAI can be served without triggering an expensive fit."""
+        if self.blocked_reason:
+            return False
         if self._engine is not None:
             return True
         if "xai_engine" in sys.modules:
@@ -108,6 +122,8 @@ class XAIProvider:
 
     def get_engine(self) -> Any:
         """Return the active XAI engine, lazily initializing LiveXAIEngine on first request."""
+        if self.blocked_reason:
+            raise XAIEngineUnavailableError(self.blocked_reason)
         if self._engine is not None:
             return self._engine
         with self._lock:
@@ -147,6 +163,7 @@ def resolve_config(
     trusted_hosts: Any,
     trusted_proxy: bool | None,
     review_token: str | None,
+    review_mode: str | None,
 ) -> ServerConfig:
     """Combine explicit arguments with BANTAY_* environment fallbacks."""
     env_dashboard = os.environ.get("BANTAY_DASHBOARD_PATH", "").strip()
@@ -188,6 +205,22 @@ def resolve_config(
         else os.environ.get("BANTAY_REVIEW_TOKEN", "").strip()
     )
 
+    mode = (review_mode if review_mode is not None else os.environ.get("BANTAY_REVIEW_MODE", "")).strip().lower()
+    if mode not in {"", "demo", "private", "local"}:
+        raise RuntimeError("Review mode must be demo, private, or local.")
+    if not mode:
+        if resolved_token:
+            mode = "private"
+        elif is_proxy or resolved_hosts is None or any(host not in DEFAULT_TRUSTED_HOSTS for host in resolved_hosts):
+            mode = "demo"
+        else:
+            mode = "local"
+    if mode == "private" and not resolved_token:
+        raise RuntimeError("Private review mode needs BANTAY_REVIEW_TOKEN.")
+    if mode == "local" and (is_proxy or resolved_token or resolved_hosts is None
+                            or any(host not in DEFAULT_TRUSTED_HOSTS for host in resolved_hosts)):
+        raise RuntimeError("Local review mode is for direct loopback only, without a team token.")
+
     return ServerConfig(
         db_path=resolved_db,
         dashboard_path=resolved_dashboard,
@@ -195,6 +228,7 @@ def resolve_config(
         trusted_hosts=resolved_hosts,
         is_trusted_proxy=is_proxy,
         review_token=resolved_token,
+        review_mode=mode,
     )
 
 
@@ -256,7 +290,13 @@ def load_dashboard_snapshot(path: Path) -> DashboardSnapshot:
         raise RuntimeError(f"Cannot load dashboard at {path}: {error}") from error
 
     served = html.replace(HTML_ROOT, '<html lang="en" data-review-store="server">', 1)
-    return DashboardSnapshot(served_html=served, snapshot_id=snapshot_id, keys=keys, counts=counts)
+    expected_inputs = data.get("model_inputs")
+    if expected_inputs is not None and not isinstance(expected_inputs, dict):
+        raise RuntimeError("The dashboard has an invalid model inputs descriptor.")
+    return DashboardSnapshot(
+        served_html=served, snapshot_id=snapshot_id, keys=keys, counts=counts,
+        fingerprints=case_fingerprints(data), expected_inputs=expected_inputs,
+    )
 
 
 def load_dashboard(path: Path) -> tuple[str, str, set[str]]:
@@ -279,7 +319,9 @@ def check_database_ready(db_path: Path) -> bool:
         return False
 
 
-def initialize_store(db_path: Path, snapshot_id: str, keys: set[str]) -> None:
+def initialize_store(
+    db_path: Path, snapshot_id: str, keys: set[str], fingerprints: dict[str, str] | None = None,
+) -> None:
     """Create review tables if missing and verify integrity of existing rows."""
     try:
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -297,6 +339,13 @@ def initialize_store(db_path: Path, snapshot_id: str, keys: set[str]) -> None:
                     entry TEXT NOT NULL,
                     PRIMARY KEY (snapshot_id, case_key)
                 );
+                CREATE TABLE IF NOT EXISTS review_case_versions (
+                    snapshot_id TEXT NOT NULL,
+                    case_key TEXT NOT NULL,
+                    evidence_fingerprint TEXT NOT NULL,
+                    PRIMARY KEY (snapshot_id, case_key)
+                );
+                CREATE INDEX IF NOT EXISTS review_case_by_key ON review_entries (case_key, snapshot_id);
                 CREATE TABLE IF NOT EXISTS review_changes (
                     snapshot_id TEXT NOT NULL,
                     revision INTEGER NOT NULL,
@@ -309,8 +358,13 @@ def initialize_store(db_path: Path, snapshot_id: str, keys: set[str]) -> None:
             db.execute("INSERT OR IGNORE INTO review_snapshots (snapshot_id) VALUES (?)", (snapshot_id,))
             db.execute("SELECT revision, recorded_at, source, entries FROM review_changes LIMIT 0")
             db.execute("BEGIN")
+            db.executemany(
+                "INSERT OR IGNORE INTO review_case_versions VALUES (?, ?, ?)",
+                ((snapshot_id, key, digest) for key, digest in (fingerprints or {}).items()),
+            )
             state = read_state(db, snapshot_id, read_revision(db, snapshot_id))
             validated_entries(state["entries"], "backup", keys)
+            db.execute("COMMIT")
     except (OSError, RuntimeError, ValueError, sqlite3.DatabaseError) as error:
         raise RuntimeError(f"Cannot open review database at {db_path}: {error}") from error
 
@@ -450,10 +504,12 @@ def read_history(
             raise sqlite3.DatabaseError("A review history record contains invalid JSON.") from error
         if not isinstance(parsed_entries, list):
             raise sqlite3.DatabaseError("A review history record has an invalid entries list.")
-        if case_key is not None and not any(
-            isinstance(item, dict) and item.get("key") == case_key for item in parsed_entries
-        ):
-            continue
+        if case_key is not None:
+            parsed_entries = [
+                item for item in parsed_entries if isinstance(item, dict) and item.get("key") == case_key
+            ]
+            if not parsed_entries:
+                continue
         history.append(
             {
                 "revision": revision,
@@ -465,6 +521,42 @@ def read_history(
         if len(history) >= limit:
             break
     return history
+
+
+def review_case_history(db: sqlite3.Connection, snapshot: DashboardSnapshot, case_key: str) -> list[dict[str, Any]]:
+    """Find exact prior IDs; show review status without inheriting old decisions."""
+    rows = db.execute("""
+        SELECT e.snapshot_id, e.entry, v.evidence_fingerprint
+        FROM review_entries e
+        LEFT JOIN review_case_versions v ON v.snapshot_id = e.snapshot_id AND v.case_key = e.case_key
+        JOIN review_snapshots s ON s.snapshot_id = e.snapshot_id
+        WHERE e.case_key = ? AND e.snapshot_id != ?
+        ORDER BY s.rowid DESC LIMIT 50
+        """, (case_key, snapshot.snapshot_id))
+    history = []
+    active_fingerprint = snapshot.fingerprints.get(case_key)
+    for prior, raw, older_fingerprint in rows:
+        if active_fingerprint is None:
+            comparison = "not_in_current_queue"
+        elif older_fingerprint is None:
+            comparison = "comparison_unknown"
+        else:
+            comparison = "same_evidence_fields" if active_fingerprint == older_fingerprint else "needs_re_review"
+        try:
+            review = json.loads(raw)
+        except (ValueError, RecursionError) as error:
+            raise sqlite3.DatabaseError("A historical review contains invalid JSON.") from error
+        if not isinstance(review, dict) or review.get("key") != case_key:
+            raise sqlite3.DatabaseError("A historical review has an invalid case key.")
+        history.append({"snapshot_id": prior, "comparison": comparison, "entry": review})
+    return history
+
+
+def is_loopback(address: str | None) -> bool:
+    try:
+        return bool(address and ip_address(address).is_loopback)
+    except ValueError:
+        return False
 
 
 def is_same_origin() -> bool:
@@ -595,6 +687,8 @@ def create_app(
     trusted_hosts: str | list[str] | Any = _UNSET,
     trusted_proxy: bool | None = None,
     review_token: str | None = None,
+    review_mode: str | None = None,
+    release_root: Path | str | None = None,
 ) -> Flask:
     """Create and configure the Bantay-Kontrata Flask application."""
     config = resolve_config(
@@ -604,10 +698,36 @@ def create_app(
         trusted_hosts=trusted_hosts,
         trusted_proxy=trusted_proxy,
         review_token=review_token,
+        review_mode=review_mode,
     )
+    root = release_root if release_root is not None else os.environ.get("BANTAY_RELEASE_ROOT", "").strip()
+    manifest, release_id = None, None
+    if root:
+        try:
+            directory, release_id, manifest = active_release(Path(root).expanduser())
+        except (OSError, ValueError) as error:
+            raise RuntimeError(f"Cannot verify the selected release: {error}") from error
+        config = replace(config, dashboard_path=directory / DASHBOARD_PATH, data_dir=directory / "data")
     snapshot = load_dashboard_snapshot(config.dashboard_path)
-    initialize_store(config.db_path, snapshot.snapshot_id, snapshot.keys)
-    xai_provider = XAIProvider(config.data_dir, injected_engine=xai_engine)
+    expected_input_id = sha256(json_bytes(snapshot.expected_inputs)).hexdigest() if snapshot.expected_inputs is not None else None
+    if manifest and (snapshot.snapshot_id != manifest["snapshot_id"] or expected_input_id != manifest["model_input_id"]):
+        raise RuntimeError("Selected release doesn't bind its dashboard and model inputs.")
+    blocked_reason = ""
+    if snapshot.expected_inputs is not None:
+        try:
+            if model_inputs(config.data_dir, ROOT) != snapshot.expected_inputs:
+                raise ValueError("Model input mismatch.")
+        except (OSError, ValueError):
+            blocked_reason = "Live scoring is disabled because model inputs do not match the dashboard edition."
+    release_info = {
+        "snapshot_id": snapshot.snapshot_id,
+        "release_id": release_id,
+        "model_input_id": expected_input_id,
+        "verification": "mismatch" if blocked_reason else ("verified" if expected_input_id else "legacy_unverified"),
+    }
+    if config.review_mode != "demo":
+        initialize_store(config.db_path, snapshot.snapshot_id, snapshot.keys, snapshot.fingerprints)
+    xai_provider = XAIProvider(config.data_dir, injected_engine=xai_engine, blocked_reason=blocked_reason)
 
     app = Flask(__name__, static_folder=None)
     app.config.update(TRUSTED_HOSTS=config.trusted_hosts, MAX_CONTENT_LENGTH=MAX_BODY_SIZE)
@@ -636,36 +756,98 @@ def create_app(
     def body_too_large(_error: Any):
         return jsonify(error="The review request exceeds 32 MB."), 413
 
+    def review_access_mode() -> str:
+        if config.review_mode == "local" and not is_loopback(request.remote_addr):
+            return "demo"
+        return config.review_mode
+
+    def protect_review_read():
+        if not is_same_origin():
+            return jsonify(error="Read reviews from the same dashboard address."), 403
+        if review_access_mode() == "private" and not has_valid_review_token(config.review_token):
+            return jsonify(error=REVIEW_TOKEN_ERROR), 401
+        return None
+
+    def archive_exists(db: sqlite3.Connection, requested: str | None) -> bool:
+        return requested == snapshot.snapshot_id or (
+            is_digest(requested) and db.execute(
+                "SELECT 1 FROM review_snapshots WHERE snapshot_id = ?", (requested,),
+            ).fetchone() is not None
+        )
+
+    @app.after_request
+    def stamp_live_version(response: Response) -> Response:
+        if request.path.startswith("/api/xai/"):
+            response.headers["X-Bantay-Snapshot"] = snapshot.snapshot_id
+            response.headers["X-Bantay-Verification"] = release_info["verification"]
+            if expected_input_id:
+                response.headers["X-Bantay-Model-Inputs"] = expected_input_id
+            if release_id:
+                response.headers["X-Bantay-Release"] = release_id
+        return response
+
+    @lru_cache(maxsize=3)
+    def dashboard_document(mode: str) -> bytes:
+        return snapshot.served_html.replace(
+            'data-review-store="server">',
+            f'data-review-store="server" data-review-mode="{mode}">', 1,
+        ).encode("utf-8")
+
+    @lru_cache(maxsize=3)
+    def dashboard_gzip(mode: str) -> bytes:
+        # Only the static snapshot and a fixed review-mode marker are here.
+        # Review notes, credentials and APIs do not use this compression path.
+        return gzip.compress(dashboard_document(mode), compresslevel=5, mtime=0)
+
     @app.get("/")
     def dashboard() -> Response:
-        return Response(snapshot.served_html, mimetype="text/html")
+        mode = review_access_mode()
+        use_gzip = request.accept_encodings.best_match(("gzip", "identity")) == "gzip"
+        response = Response(dashboard_gzip(mode) if use_gzip else dashboard_document(mode), mimetype="text/html")
+        if use_gzip:
+            response.headers["Content-Encoding"] = "gzip"
+        response.vary.add("Accept-Encoding")
+        return response
 
     @app.get("/api/health")
     def health():
-        is_db_ready = check_database_ready(config.db_path)
+        mode = review_access_mode()
+        is_db_ready = mode == "demo" or check_database_ready(config.db_path)
         payload = {
             "status": "ok" if is_db_ready else "degraded",
             "snapshot_id": snapshot.snapshot_id,
-            "db_ready": is_db_ready,
+            "db_ready": is_db_ready and mode != "demo",
             "live_xai_available": xai_provider.is_available(),
             "live_xai_warmed": xai_provider.is_warmed,
-            "review_token_required": bool(config.review_token),
+            "review_token_required": mode == "private",
+            "review_mode": mode,
+            "release": release_info,
             "counts": snapshot.counts,
         }
         return jsonify(payload), (200 if is_db_ready else 503)
 
     @app.get("/api/reviews")
     def get_reviews():
-        if request.args.get("snapshot_id") != snapshot.snapshot_id:
-            return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
+        if (denial := protect_review_read()) is not None:
+            return denial
+        requested = request.args.get("snapshot_id")
+        if review_access_mode() == "demo":
+            if requested != snapshot.snapshot_id:
+                return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
+            return jsonify(schema=REVIEW_SCHEMA, snapshot_id=requested, revision=0, entries=[])
         with closing(connect(config.db_path)) as db, db:
             db.execute("BEGIN")
-            state = read_state(db, snapshot.snapshot_id, read_revision(db, snapshot.snapshot_id))
+            if not archive_exists(db, requested):
+                return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
+            state = read_state(db, requested, read_revision(db, requested))
         return jsonify(state)
 
     @app.get("/api/reviews/history")
     def get_review_history():
-        if request.args.get("snapshot_id") != snapshot.snapshot_id:
+        if (denial := protect_review_read()) is not None:
+            return denial
+        requested = request.args.get("snapshot_id")
+        if not is_digest(requested):
             return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
         try:
             limit = parse_bounded_int(
@@ -679,16 +861,51 @@ def create_app(
             return jsonify(error=str(error)), 400
 
         case_key = request.args.get("case_key", "").strip() or None
+        if review_access_mode() == "demo":
+            if requested != snapshot.snapshot_id:
+                return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
+            return jsonify(snapshot_id=requested, history=[])
         with closing(connect(config.db_path)) as db, db:
             db.execute("BEGIN")
-            history = read_history(db, snapshot.snapshot_id, case_key=case_key, limit=limit)
-        return jsonify({"snapshot_id": snapshot.snapshot_id, "history": history})
+            if not archive_exists(db, requested):
+                return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
+            history = read_history(db, requested, case_key=case_key, limit=limit)
+        return jsonify(snapshot_id=requested, history=history)
+
+    @app.get("/api/reviews/editions")
+    def get_review_editions():
+        if (denial := protect_review_read()) is not None:
+            return denial
+        editions = []
+        if review_access_mode() != "demo":
+            with closing(connect(config.db_path)) as db:
+                editions = [row[0] for row in db.execute(
+                    "SELECT snapshot_id FROM review_snapshots WHERE revision > 0 AND snapshot_id != ? "
+                    "ORDER BY rowid DESC LIMIT 100", (snapshot.snapshot_id,),
+                )]
+        return jsonify(active=snapshot.snapshot_id, editions=editions)
+
+    @app.get("/api/reviews/case-history")
+    def get_case_history():
+        if (denial := protect_review_read()) is not None:
+            return denial
+        case_key = request.args.get("case_key", "")
+        if len(case_key) > 240 or not re.fullmatch(r"(?:award|tender|dpwh):[^\r\n]+", case_key):
+            return jsonify(error="Send one exact case key."), 400
+        history = []
+        if review_access_mode() != "demo":
+            with closing(connect(config.db_path)) as db:
+                history = review_case_history(db, snapshot, case_key)
+        return jsonify(case_key=case_key, edition_history=history)
 
     @app.put("/api/reviews")
     def save_reviews():
         if not is_same_origin():
             return jsonify(error="Save reviews from the same local dashboard address."), 403
-        if config.review_token and not has_valid_review_token(config.review_token):
+        mode = review_access_mode()
+        if mode == "demo":
+            return jsonify(error="This demo is read-only. No team reviews are stored or shown."), 403
+        if mode == "private" and not has_valid_review_token(config.review_token):
             return jsonify(error=REVIEW_TOKEN_ERROR), 401
         try:
             body = request.get_json(silent=True)
@@ -752,19 +969,31 @@ def main() -> None:
     parser.add_argument("--db", type=Path, help="SQLite review database path")
     parser.add_argument("--dashboard", type=Path, help="Generated dashboard HTML for the data snapshot")
     parser.add_argument("--data-dir", type=Path, help="Source data directory for Live XAI inference")
+    parser.add_argument("--release-root", type=Path, help="Use the verified active edition in this directory")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     try:
-        app = create_app(db_path=args.db, dashboard_path=args.dashboard, data_dir=args.data_dir)
+        explicit_mode = os.environ.get("BANTAY_REVIEW_MODE", "").strip()
+        if not explicit_mode and not os.environ.get("BANTAY_REVIEW_TOKEN", "").strip():
+            explicit_mode = "demo" if args.host != "localhost" and not is_loopback(args.host) else ""
+        app = create_app(
+            db_path=args.db, dashboard_path=args.dashboard, data_dir=args.data_dir,
+            review_mode=explicit_mode or None, release_root=args.release_root,
+        )
     except RuntimeError as error:
         parser.exit(1, f"{error}\n")
 
-    from waitress import serve
+    from waitress import create_server
+
+    try:
+        server = create_server(app, host=args.host, port=args.port, max_request_body_size=MAX_BODY_SIZE)
+    except OSError:
+        parser.exit(1, f"Could not listen on port {args.port}. Check the address or try another --port.\n")
 
     browse_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
     print(f"Open http://{browse_host}:{args.port} in your browser.", flush=True)
-    serve(app, host=args.host, port=args.port, max_request_body_size=MAX_BODY_SIZE)
+    server.run()
 
 
 if __name__ == "__main__":

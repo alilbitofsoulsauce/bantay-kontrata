@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from itertools import combinations, product
 from pathlib import Path
 import threading
 from typing import Any
@@ -20,15 +21,18 @@ from screen import (
     MISSING_CATEGORY,
     ROOT,
     SEED,
+    TEST_FROM,
     TREES,
     ExtendedForest,
+    award_prior_context,
     explain_paths,
     local_diffi as compute_local_diffi,
     path_adjustment,
     run_screen,
     score_cutoff,
+    strict_prior_window,
 )
-from tender_screen import TENDER_FEATURES, comparable_mode, run_tender_screen
+from tender_screen import EVALUATION_START, TENDER_FEATURES, comparable_mode, run_tender_screen, tender_prior_context
 
 # --- Domain & Statutory Constants (RA 9184 & RA 12009 IRR Feb 2025) ---
 DPWH_FEATURES: dict[str, str] = {
@@ -70,7 +74,7 @@ MAX_OVERLAP_LEADS = 120
 
 def _opt_float(value: Any) -> float | None:
     """Safely parse an optional finite float from heterogeneous DataFrame/JSON values."""
-    if value is None or value == "":
+    if value is None or (isinstance(value, str) and not value.strip()):
         return None
     try:
         if pd.isna(value):
@@ -356,131 +360,156 @@ def compute_xai_consensus(
     }
 
 
+def _local_day(value: Any, field: str) -> pd.Timestamp:
+    """Parse a local procurement calendar date; reject missing or invalid dates."""
+    text = _clean_text(value)
+    try:
+        if not text:
+            raise ValueError
+        parsed = pd.Timestamp(text)
+        if pd.isna(parsed) or parsed.tz is not None or not pd.Timestamp("1900-01-01") <= parsed <= pd.Timestamp("2200-01-01"):
+            raise ValueError
+        return parsed.normalize()
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError(f"{field} must be a valid local calendar date.") from None
+
+
+def _history_metadata(history_days: np.ndarray, day: pd.Timestamp, count: int, model_start: pd.Timestamp) -> dict[str, Any]:
+    return {
+        "as_of_date": day.date().isoformat(),
+        "window_start": (day - pd.Timedelta(days=365)).date().isoformat(),
+        "window_end_exclusive": day.date().isoformat(),
+        "snapshot_first_date": str(history_days[0]) if len(history_days) else None,
+        "snapshot_latest_date": str(history_days[-1]) if len(history_days) else None,
+        "model_applicable_from": model_start.date().isoformat(),
+        "peer_count": count,
+        "minimum_peer_count": MIN_PEERS,
+    }
+
+
+def _abstained(kind: str, inputs: dict[str, Any], history: dict[str, Any], reason: str, *, insufficient: bool = False) -> dict[str, Any]:
+    checks = statutory_procurement_checks(kind, inputs)
+    return {
+        **inputs, "kind": kind, "input": inputs,
+        "status": "abstained", "scoring_status": "insufficient_history" if insufficient else "not_assessable",
+        "reason": reason, "history": history, "anomaly_score": None, "extended_score": None,
+        "cutoff": None, "extended_cutoff": None, "review": None, "extended_review": None,
+        "waterfall": None, "consensus": None, "sensitivity": None, "recourse": None, "counterfactual": None,
+        "statutory_checks": checks, "statutory_flags": checks, "budget_assessment": budget_comparability(kind, inputs),
+        "peer_ids": [], "peers": [], "nearest_peers": [],
+    }
+
+
 def _check_svp_ceiling(row: dict[str, Any]) -> dict[str, str] | None:
-    """Check RA 12009 (PHP 2M) and RA 9184 (PHP 1M) Small Value Procurement ceiling proximity."""
-    mode_text = " ".join([
-        _clean_text(row.get("procurement_mode")),
-        _clean_text(row.get("official_procurement_mode")),
-        _clean_text(row.get("mode_group")),
-    ]).casefold()
+    """Prompt review near a configured band; never infer governing rule from amount."""
+    mode_text = " ".join(
+        _clean_text(row.get(key)) for key in ("procurement_mode", "official_procurement_mode", "mode_group")
+    ).casefold()
     if "small value" not in mode_text:
         return None
-
-    candidates = [
-        _opt_float(row.get("approved_budget_php")),
-        _opt_float(row.get("contract_amount")),
-        _opt_float(row.get("award_export_abc_php")),
-    ]
-    for amount in (val for val in candidates if val is not None and val > 0):
-        if RA12009_SVP_MIN_PHP <= amount <= RA12009_SVP_MAX_PHP:
-            return {
-                "code": "ra12009_svp_ceiling",
-                "title": "SVP Ceiling Proximity (RA 12009 ₱2M Threshold)",
-                "severity": "review",
-                "detail": (
-                    f"Small Value Procurement amount/ABC (₱{amount:,.2f}) sits within 80%–100% of "
-                    f"the RA 12009 ₱2,000,000 SVP ceiling for 1st-class cities."
-                ),
-                "document_to_check": (
-                    "Approved Annual Procurement Plan (APP), Purchase Request (PR), and BAC Resolution "
-                    "justifying Small Value Procurement instead of Competitive Bidding."
-                ),
-            }
-        if RA9184_SVP_MIN_PHP <= amount <= RA9184_SVP_MAX_PHP:
-            return {
-                "code": "ra12009_svp_ceiling",
-                "title": "SVP Ceiling Proximity (RA 9184 ₱1M Threshold)",
-                "severity": "review",
-                "detail": (
-                    f"Small Value Procurement amount/ABC (₱{amount:,.2f}) clusters just below "
-                    f"the ₱1,000,000 RA 9184 Annex H SVP threshold."
-                ),
-                "document_to_check": (
-                    "Purchase Request (PR) lot consolidation log, APP schedule, and BAC Resolution "
-                    "confirming no splitting of requisitions."
-                ),
-            }
-    return None
+    amount = _opt_float(row.get("approved_budget_php")) or _opt_float(row.get("contract_amount"))
+    if amount is None or not (
+        RA12009_SVP_MIN_PHP <= amount <= RA12009_SVP_MAX_PHP
+        or RA9184_SVP_MIN_PHP <= amount <= RA9184_SVP_MAX_PHP
+    ):
+        return None
+    return {
+        "code": "svp_rule_applicability",
+        "title": "Small-value procurement rule not assessable",
+        "severity": "info",
+        "status": "not_assessable",
+        "detail": f"The reported amount (₱{amount:,.2f}) is near a screening band. The amount alone does not prove an applicable ceiling or breach.",
+        "document_to_check": "Verify the approved plan, procuring entity classification, regime and transition dates, and governing BAC resolution.",
+    }
 
 
 def _check_solicitation_window(row: dict[str, Any]) -> dict[str, str] | None:
-    """Check minimum PhilGEPS posting window under RA 9184 Sec. 21 / RA 12009 IRR."""
+    """Describe apparently short portal intervals without resolving legal applicability."""
     window = _opt_float(row.get("notice_window_days"))
-    if window is None:
+    mode = (_clean_text(row.get("procurement_mode")) or _clean_text(row.get("official_procurement_mode"))).casefold()
+    if window is None or window <= 0:
         return None
-    mode_text = (
-        _clean_text(row.get("procurement_mode")) or _clean_text(row.get("official_procurement_mode"))
-    )
-    is_public_bidding = "public bidding" in mode_text.casefold()
-    if is_public_bidding and window < PUBLIC_BID_MIN_WINDOW_DAYS:
+    known_mode = "public bidding" in mode or "competitive bidding" in mode
+    if not ((known_mode and window < PUBLIC_BID_MIN_WINDOW_DAYS)
+            or ("small value" in mode and window < ALT_MODE_MIN_WINDOW_DAYS)):
+        return None
+    return {
+        "code": "compressed_bid_window",
+        "title": "Short reported posting interval",
+        "severity": "info",
+        "status": "not_assessable",
+        "detail": f"The reported interval is {window:g} calendar day(s). The closing field may not be the submission deadline, and the applicable posting rule has not been verified.",
+        "document_to_check": "Check the signed invitation or RFQ and any amendments for exact posting, submission and opening timestamps.",
+    }
+
+
+def budget_comparability(kind: str, row: dict[str, Any]) -> dict[str, Any]:
+    """Return a ratio only when its numerator and denominator are confirmed to cover the same scope."""
+    if kind == "dpwh":
+        amount = _opt_float(row.get("contract_cost_php"))
+        abc = _opt_float(row.get("abc_php"))
+        linked = bool(_clean_text(row.get("dpwh_contract_id")))
+        source = "Contract cost and ABC fields on the same DPWH contract record."
+    else:
+        evidence = row.get("budget_evidence")
+        linked = isinstance(evidence, dict) and (
+            evidence.get("comparability") == "verified_same_scope"
+            and _clean_text(evidence.get("source_url")).startswith(("https://", "http://"))
+            and bool(_clean_text(evidence.get("source_locator")))
+            and bool(_clean_text(evidence.get("scope_id")))
+        )
+        amount = _opt_float(evidence.get("amount_php")) if linked else None
+        abc = _opt_float(evidence.get("budget_php")) if linked else None
+        source = f"{evidence['source_url']} · {evidence['source_locator']}" if linked else ""
+    if not linked or amount is None or abc is None or amount <= 0 or abc <= 0:
         return {
-            "code": "compressed_bid_window",
-            "title": "Compressed Public Bidding Window (<7 Days)",
-            "severity": "review",
-            "detail": (
-                f"Solicitation window is {int(round(window))} calendar day(s), below the standard "
-                f"7-calendar-day PhilGEPS posting minimum for Public Bidding."
-            ),
-            "document_to_check": (
-                "PhilGEPS Bid Notice Abstract, Invitation to Bid posting certification, and BAC minutes."
-            ),
+            "status": "not_assessable",
+            "ratio": None,
+            "reason": "The available evidence does not verify both amounts for the same contract or lot. An award export or partial tender aggregate is not sufficient.",
         }
-    if not is_public_bidding and window < ALT_MODE_MIN_WINDOW_DAYS:
-        return {
-            "code": "compressed_bid_window",
-            "title": "Compressed Alternative Mode Posting (<3 Days)",
-            "severity": "review",
-            "detail": (
-                f"Solicitation window is {int(round(window))} calendar day(s), shorter than the "
-                f"standard 3-calendar-day RFQ posting window."
-            ),
-            "document_to_check": (
-                "Request for Quotation (RFQ) transmittal log, PhilGEPS posting proof, or emergency justification."
-            ),
-        }
-    return None
+    ratio = amount / abc
+    if not np.isfinite(ratio):
+        return {"status": "not_assessable", "ratio": None, "reason": "The ratio cannot be represented reliably."}
+    return {"status": "comparable", "ratio": ratio, "source": source}
 
 
 def _check_tight_abc_margin(kind: str, row: dict[str, Any]) -> dict[str, str] | None:
-    """Detect contract awards or infrastructure costs clustering within 99.5%–100.05% of ABC."""
-    ratio: float | None = None
-    if kind == "dpwh":
-        cost = _opt_float(row.get("contract_cost_php"))
-        abc = _opt_float(row.get("abc_php"))
-        raw_ratio = _opt_float(row.get("cost_abc_ratio"))
-        if cost is not None and abc is not None and cost > 0 and abc > 0:
-            ratio = cost / abc
-        elif raw_ratio is not None and raw_ratio > 0 and row.get("contract_cost_php") is not None:
-            ratio = raw_ratio
-    elif kind == "tender":
-        obs_total = _opt_float(row.get("observed_official_award_total_php"))
-        abc = _opt_float(row.get("approved_budget_php"))
-        if obs_total is not None and abc is not None and obs_total > 0 and abc > 0:
-            ratio = obs_total / abc
-    else:
-        amount = _opt_float(row.get("contract_amount"))
-        abc = _opt_float(row.get("approved_budget_php")) or _opt_float(row.get("award_export_abc_php"))
-        if amount is not None and abc is not None and amount > 0 and abc > 0:
-            ratio = amount / abc
-
-    if ratio is not None and TIGHT_ABC_MIN_RATIO <= ratio <= TIGHT_ABC_MAX_RATIO:
-        return {
-            "code": "tight_abc_margin",
-            "title": "Tight Award-to-ABC Margin (99.5%–100.0%)",
-            "severity": "info",
-            "detail": (
-                f"Awarded cost is {ratio * 100:.2f}% of the Approved Budget for the Contract (ABC), "
-                f"leaving minimal competitive price discount."
-            ),
-            "document_to_check": (
-                "Abstract of Bids as Calculated, Detailed Unit Price Analysis (DUPA), and number of competing bidders."
-            ),
+    assessment = budget_comparability(kind, row)
+    if assessment["status"] == "not_assessable":
+        possible_fields = {
+            "award": ("approved_budget_php", "award_export_abc_php"),
+            "tender": ("observed_official_award_total_php",),
+            "dpwh": ("cost_abc_ratio",),
         }
-    return None
+        has_candidate = (
+            any(_opt_float(row.get(key)) is not None for key in possible_fields.get(kind, ()))
+            or isinstance(row.get("budget_evidence"), dict)
+        )
+        if not has_candidate:
+            return None
+        return {
+            "code": "budget_scope_unverified",
+            "title": "Award-to-budget ratio not assessable",
+            "severity": "info",
+            "status": "not_assessable",
+            "detail": assessment["reason"],
+            "document_to_check": "Match the individual lot or contract to its signed approved budget and award document.",
+        }
+    ratio = assessment["ratio"]
+    if not TIGHT_ABC_MIN_RATIO <= ratio <= TIGHT_ABC_MAX_RATIO:
+        return None
+    return {
+        "code": "tight_abc_margin",
+        "title": "Observed cost is near the documented budget",
+        "severity": "info",
+        "status": "signal",
+        "detail": f"The observed cost is {ratio * 100:.2f}% of the comparable budget. This ratio does not establish the number of bidders or the quality of competition.",
+        "document_to_check": "Abstract of bids, price analysis, and the list of bids received.",
+    }
 
 
 def statutory_procurement_checks(kind: str, row: dict[str, Any]) -> list[dict[str, str]]:
-    """Run deterministic statutory audit checks grounded in RA 9184 and RA 12009 (NGPA).
+    """Return source-verification prompts and statistical signals, never legal findings.
 
     @param kind: Screen domain ('award', 'tender', or 'dpwh').
     @param row: Record dictionary containing domain fields.
@@ -505,11 +534,11 @@ def statutory_procurement_checks(kind: str, row: dict[str, Any]) -> list[dict[st
         if burst is not None and burst >= VENDOR_BURST_30D_MIN:
             checks.append({
                 "code": "vendor_30d_burst",
-                "title": "30-Day Same-Category Vendor Burst (Split-Contract Check)",
+                "title": "30-day same-category vendor concentration",
                 "severity": "review",
                 "detail": (
                     f"Awardee received {int(round(burst))} prior award(s) in the same business category "
-                    f"within the preceding 30 calendar days (RA 9184 Sec. 54.1 / RA 12009 anti-splitting rule)."
+                    f"within the preceding 30 calendar days in this data. This pattern alone does not establish splitting."
                 ),
                 "document_to_check": (
                     "Purchase Requests (PRs) across the 30-day window, APP itemization, and Abstract of Quotations."
@@ -561,11 +590,13 @@ def statutory_procurement_checks(kind: str, row: dict[str, Any]) -> list[dict[st
                 ),
             })
 
+    for item in checks:
+        item.setdefault("status", "signal")
     return checks
 
 
 def _mutable_spec(kind: str, row: dict[str, Any], x_vec: np.ndarray) -> list[dict[str, Any]]:
-    """Build mutable feature descriptors and bidirectional domain converters for recourse search."""
+    """Build scenario inputs. Historical vendor and mode histories are never editable."""
     if kind == "award":
         peer_med = _opt_float(row.get("peer_median_php")) or 100_000.0
         peer_med = max(peer_med, 1.0)
@@ -578,24 +609,6 @@ def _mutable_spec(kind: str, row: dict[str, Any], x_vec: np.ndarray) -> list[dic
                 "to_feat": lambda dom, pm=peer_med: float(np.log10(max(dom, 1.0) / pm)),
                 "fmt": lambda dom: f"₱{dom:,.2f}",
                 "orig_dom": _opt_float(row.get("contract_amount")) or round(peer_med * (10.0 ** float(x_vec[0])), 2),
-            },
-            {
-                "idx": 1,
-                "key": "vendor_share_pct",
-                "feature": FEATURES["vendor_share_pct"],
-                "to_domain": lambda v: round(max(0.0, float(v)), 4),
-                "to_feat": lambda dom: float(max(0.0, dom)),
-                "fmt": lambda dom: f"{dom:.2f}%",
-                "orig_dom": round(max(0.0, float(x_vec[1])), 4),
-            },
-            {
-                "idx": 2,
-                "key": "vendor_category_30d",
-                "feature": FEATURES["vendor_category_30d"],
-                "to_domain": lambda v: float(max(0, int(round(v)))),
-                "to_feat": lambda dom: float(max(0, int(round(dom)))),
-                "fmt": lambda dom: f"{int(round(dom))} prior awards",
-                "orig_dom": float(max(0, int(round(x_vec[2])))),
             },
         ]
     if kind == "tender":
@@ -620,18 +633,9 @@ def _mutable_spec(kind: str, row: dict[str, Any], x_vec: np.ndarray) -> list[dic
                 "fmt": lambda dom: f"{int(round(dom))} days",
                 "orig_dom": _opt_float(row.get("notice_window_days")) or float(max(1, int(round(win_med * (10.0 ** float(x_vec[1])))))),
             },
-            {
-                "idx": 2,
-                "key": "prior_mode_share",
-                "feature": TENDER_FEATURES["prior_mode_share"],
-                "to_domain": lambda v: round(float(np.clip(v, 0.0, 100.0)), 4),
-                "to_feat": lambda dom: float(np.clip(dom, 0.0, 100.0)),
-                "fmt": lambda dom: f"{dom:.1f}%",
-                "orig_dom": round(float(x_vec[2]), 4),
-            },
         ]
     if kind == "dpwh":
-        return [
+        specs = [
             {
                 "idx": 0,
                 "key": "cost_abc_ratio",
@@ -660,6 +664,9 @@ def _mutable_spec(kind: str, row: dict[str, Any], x_vec: np.ndarray) -> list[dic
                 "orig_dom": float(max(1, int(round(x_vec[3])))),
             },
         ]
+        return [spec for spec in specs if not (
+            spec["key"] == "variance_days" and row.get("delay_status") == "unknown"
+        )]
     raise ValueError(f"Unsupported counterfactual kind: {kind!r}")
 
 
@@ -725,95 +732,46 @@ def compute_counterfactual_recourse(
             "recourse_score": round(orig_score, 6),
             "cutoff": round(cutoff, 6),
             "changes": [],
-            "narrative": "Record is already at or below the calibrated review cutoff; no adjustment is required.",
+            "scope": "isolation_forest_sensitivity",
+            "narrative": "The original model score is at or below its cutoff. This does not resolve an audit question.",
         }
 
     train = result["views"]["Training"]
     scales = _robust_scales(train)
     specs = _mutable_spec(kind, row, x_orig)
 
-    # Step A: 1-feature quantile search (25 quantiles per mutable lever)
-    candidates_1d: list[np.ndarray] = []
-    for spec in specs:
-        idx = spec["idx"]
-        for val in _snapped_quantile_grid(train[:, idx], spec, 25):
-            if not np.isclose(val, x_orig[idx], atol=1e-7):
-                trial = x_orig.copy()
-                trial[idx] = val
-                candidates_1d.append(trial)
-
     best_vec: np.ndarray | None = None
     best_score = orig_score
     is_valid = False
-
-    if candidates_1d:
-        mat_1d = np.vstack(candidates_1d)
-        scores_1d = -forest.score_samples(mat_1d)
-        passing = np.flatnonzero(scores_1d <= cutoff)
-        if len(passing) > 0:
-            dists = np.sum(np.abs(mat_1d[passing] - x_orig[None, :]) / scales[None, :], axis=1)
-            win_pos = int(passing[int(np.argmin(dists))])
-            best_vec = mat_1d[win_pos]
-            best_score = float(scores_1d[win_pos])
-            is_valid = True
-        else:
-            min_pos = int(np.argmin(scores_1d))
-            best_vec = mat_1d[min_pos]
-            best_score = float(scores_1d[min_pos])
-
-    # Step B: 2-feature Cartesian quantile search (13 x 13 per pair) + Step C: 3-feature (7 x 7 x 7)
-    if not is_valid:
-        grids_2d = [_snapped_quantile_grid(train[:, s["idx"]], s, 13) for s in specs]
-        candidates_multi: list[np.ndarray] = []
-        for a in range(len(specs)):
-            for b in range(a + 1, len(specs)):
-                ia, ib = specs[a]["idx"], specs[b]["idx"]
-                ga, gb = np.meshgrid(grids_2d[a], grids_2d[b], indexing="xy")
-                block = np.repeat(x_orig[None, :], ga.size, axis=0)
-                block[:, ia] = ga.ravel()
-                block[:, ib] = gb.ravel()
-                candidates_multi.append(block)
-
-        mat_2d = np.vstack(candidates_multi)
-        scores_2d = -forest.score_samples(mat_2d)
-        passing_2d = np.flatnonzero(scores_2d <= cutoff)
-        if len(passing_2d) > 0:
-            sub = mat_2d[passing_2d]
-            sparsity_arr = np.sum(~np.isclose(sub, x_orig[None, :], atol=1e-7), axis=1)
-            dists = np.sum(np.abs(sub - x_orig[None, :]) / scales[None, :], axis=1)
-            order = np.lexsort((dists, sparsity_arr))
-            chosen_idx = int(passing_2d[int(order[0])])
-            best_vec = mat_2d[chosen_idx]
-            best_score = float(scores_2d[chosen_idx])
-            is_valid = True
-        else:
-            min_2d = int(np.argmin(scores_2d))
-            if float(scores_2d[min_2d]) < best_score:
-                best_vec = mat_2d[min_2d]
-                best_score = float(scores_2d[min_2d])
-
-            grids_3d = [_snapped_quantile_grid(train[:, s["idx"]], s, 7) for s in specs]
-            g0, g1, g2 = np.meshgrid(grids_3d[0], grids_3d[1], grids_3d[2], indexing="ij")
-            mat_3d = np.repeat(x_orig[None, :], g0.size, axis=0)
-            mat_3d[:, specs[0]["idx"]] = g0.ravel()
-            mat_3d[:, specs[1]["idx"]] = g1.ravel()
-            mat_3d[:, specs[2]["idx"]] = g2.ravel()
-            scores_3d = -forest.score_samples(mat_3d)
-            passing_3d = np.flatnonzero(scores_3d <= cutoff)
-            if len(passing_3d) > 0:
-                sub3 = mat_3d[passing_3d]
-                sp3 = np.sum(~np.isclose(sub3, x_orig[None, :], atol=1e-7), axis=1)
-                d3 = np.sum(np.abs(sub3 - x_orig[None, :]) / scales[None, :], axis=1)
-                order3 = np.lexsort((d3, sp3))
-                c3 = int(passing_3d[int(order3[0])])
-                best_vec = mat_3d[c3]
-                best_score = float(scores_3d[c3])
-                is_valid = True
-            else:
-                min_3d = int(np.argmin(scores_3d))
-                if float(scores_3d[min_3d]) < best_score:
-                    best_vec = mat_3d[min_3d]
-                    best_score = float(scores_3d[min_3d])
+    for size in range(1, len(specs) + 1):
+        points = (25, 13, 7)[min(size, 3) - 1]
+        candidates = []
+        for chosen in combinations(specs, size):
+            grids = [_snapped_quantile_grid(train[:, spec["idx"]], spec, points) for spec in chosen]
+            values = np.array(list(product(*grids)), dtype=float)
+            if not len(values):
+                continue
+            indices = [spec["idx"] for spec in chosen]
+            changed = np.any(~np.isclose(values, x_orig[indices], rtol=0, atol=1e-7), axis=1)
+            trial = np.repeat(x_orig[None, :], int(changed.sum()), axis=0)
+            trial[:, indices] = values[changed]
+            if len(trial):
+                candidates.append(trial)
+        if not candidates:
+            continue
+        matrix = np.vstack(candidates)
+        scores = -forest.score_samples(matrix)
+        passing = np.flatnonzero(scores <= cutoff)
+        if len(passing):
+            sub = matrix[passing]
+            sparsity = np.sum(~np.isclose(sub, x_orig[None, :], rtol=0, atol=1e-7), axis=1)
+            distances = np.sum(np.abs(sub - x_orig[None, :]) / scales[None, :], axis=1)
+            picked = int(passing[np.lexsort((distances, sparsity))[0]])
+            best_vec, best_score, is_valid = matrix[picked], float(scores[picked]), True
+            break
+        picked = int(np.argmin(scores))
+        if float(scores[picked]) < best_score:
+            best_vec, best_score = matrix[picked], float(scores[picked])
 
     final_vec = best_vec if best_vec is not None else x_orig
     changes = _format_recourse_changes(specs, x_orig, final_vec)
@@ -822,17 +780,18 @@ def compute_counterfactual_recourse(
 
     if is_valid and changes:
         narrative = (
-            f"Adjusting {sparsity} mutable lever(s) ({change_phrases}) lowers the Isolation Forest "
-            f"score from {orig_score:.4f} to {best_score:.4f} (at or below the {cutoff:.4f} cutoff)."
+            f"Changing {sparsity} model input(s) in simulation ({change_phrases}) moves the Isolation Forest "
+            f"score from {orig_score:.4f} to {best_score:.4f}. This is sensitivity, not a procurement correction or audit finding."
         )
     else:
         narrative = (
-            f"Locked contextual features keep this record above the {cutoff:.4f} cutoff even after "
-            f"optimal mutable adjustments (score {orig_score:.4f} -> {best_score:.4f})."
+            f"No tested input scenario fell at or below the {cutoff:.4f} cutoff "
+            f"(best score {best_score:.4f} vs. {orig_score:.4f}). This does not establish a procurement issue."
         )
 
     return {
         "valid": bool(is_valid),
+        "scope": "isolation_forest_sensitivity",
         "sparsity": int(sparsity),
         "original_score": round(orig_score, 6),
         "recourse_score": round(best_score, 6),
@@ -995,9 +954,29 @@ def compute_global_xai_summary(
     }
 
 
+def _dpwh_time_split(projects: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Keep the 2024+ holdout disjoint when using the historical Tagum edition."""
+    years = pd.to_numeric(projects["infra_year"], errors="coerce")
+    if (years <= 2022).sum() >= 30 and (years == 2023).sum() >= DPWH_MIN_CALIBRATION_ROWS and (years > 2023).any():
+        train, calibration = years <= 2022, years == 2023
+        return train, calibration, years > 2023
+    if (years <= 2021).sum() >= 30 and years.between(2022, 2023).sum() >= DPWH_MIN_CALIBRATION_ROWS and (years > 2023).any():
+        train, calibration = years <= 2021, years.between(2022, 2023)
+        return train, calibration, years > 2023
+    periods = np.sort(years.dropna().astype(int).unique())
+    if len(periods) < 3:
+        raise ValueError("DPWH models require at least three distinct dated periods.")
+    train, calibration, evaluation = years < periods[-2], years == periods[-2], years == periods[-1]
+    if min(int(train.sum()), int(calibration.sum()), int(evaluation.sum())) < 2:
+        raise ValueError("DPWH models require at least two projects per disjoint chronological period.")
+    return train, calibration, evaluation
+
+
 def _engineer_dpwh_features(
     projects_df: pd.DataFrame,
     flood_links_df: pd.DataFrame | None,
+    *,
+    training_ids: set[str],
 ) -> pd.DataFrame:
     """Merge flood-control links and engineer 5 finite infrastructure features for all DPWH rows."""
     frame = projects_df.copy()
@@ -1019,39 +998,51 @@ def _engineer_dpwh_features(
         if num_col in frame.columns:
             frame[num_col] = pd.to_numeric(frame[num_col], errors="coerce")
 
-    raw_ratio = frame["cost_abc_ratio"].copy()
-    valid_calc = raw_ratio.isna() & frame["contract_cost_php"].gt(0) & frame["abc_php"].gt(0)
-    raw_ratio.loc[valid_calc] = frame.loc[valid_calc, "contract_cost_php"] / frame.loc[valid_calc, "abc_php"]
+    train = frame["dpwh_contract_id"].isin(training_ids)
+    rough_ratio = frame["cost_abc_ratio"].where(frame["cost_abc_ratio"] > 0)
+    valid_calc = frame["contract_cost_php"].gt(0) & frame["abc_php"].gt(0)
+    raw_ratio = rough_ratio.where(~valid_calc, frame["contract_cost_php"] / frame["abc_php"])
 
-    overall_ratio_med = float(raw_ratio.dropna().median()) if raw_ratio.notna().any() else DPWH_DEFAULT_RATIO_FALLBACK
-    work_ratio_med = frame.assign(_r=raw_ratio).groupby("type_of_work")["_r"].transform("median")
-    frame["cost_abc_ratio_feat"] = raw_ratio.fillna(work_ratio_med).fillna(overall_ratio_med)
+    def fitted_median(series: pd.Series, default: float) -> float:
+        observed = series.loc[train].dropna()
+        return float(observed.median()) if not observed.empty else default
+
+    def mapped_work_medians(series: pd.Series, *, min_count: int = 1) -> pd.Series:
+        learned = series.loc[train].groupby(frame.loc[train, "type_of_work"]).agg(["median", "count"])
+        qualified = learned.loc[learned["count"].ge(min_count), "median"]
+        return frame["type_of_work"].map(qualified)
+
+    overall_ratio_med = fitted_median(raw_ratio, DPWH_DEFAULT_RATIO_FALLBACK)
+    frame["cost_abc_ratio_feat"] = raw_ratio.fillna(mapped_work_medians(raw_ratio)).fillna(overall_ratio_med)
 
     pos_abc = frame["abc_php"].where(frame["abc_php"] > 0)
-    city_abc_med = float(pos_abc.dropna().median()) if pos_abc.notna().any() else 1_000_000.0
-    work_abc_counts = pos_abc.groupby(frame["type_of_work"]).transform("count")
-    work_abc_med = pos_abc.groupby(frame["type_of_work"]).transform("median")
-    peer_abc = np.where(work_abc_counts >= DPWH_MIN_WORK_TYPE_PEERS, work_abc_med, city_abc_med)
-    frame["abc_peer_median_php"] = pd.Series(peer_abc, index=frame.index).fillna(city_abc_med)
-    frame["abc_log_ratio"] = np.where(
-        frame["abc_php"] > 0,
-        np.log10(np.maximum(frame["abc_php"], 1.0) / frame["abc_peer_median_php"]),
-        0.0,
-    )
+    city_abc_med = fitted_median(pos_abc, 1_000_000.0)
+    frame["abc_peer_median_php"] = mapped_work_medians(pos_abc, min_count=DPWH_MIN_WORK_TYPE_PEERS).fillna(city_abc_med)
+    frame["abc_log_ratio"] = np.log10((pos_abc / frame["abc_peer_median_php"]).fillna(1.0))
 
-    frame["variance_days_feat"] = frame["variance_days"].fillna(0.0)
+    frame["delay_status"] = np.where(frame["variance_days"].notna(), "observed", "unknown")
+    frame["variance_days_feat"] = frame["variance_days"].fillna(fitted_median(frame["variance_days"], 0.0))
 
     start_dt = pd.to_datetime(frame["start_date"], errors="coerce")
     target_dt = pd.to_datetime(frame["target_end_date"], errors="coerce")
     raw_dur = (target_dt - start_dt).dt.days.astype(float)
-    raw_dur = raw_dur.where(raw_dur.isna(), np.maximum(raw_dur, 1.0))
-    overall_dur_med = float(raw_dur.dropna().median()) if raw_dur.notna().any() else DPWH_DEFAULT_DURATION_DAYS
-    work_dur_med = frame.assign(_d=raw_dur).groupby("type_of_work")["_d"].transform("median")
-    frame["planned_duration_days"] = np.maximum(raw_dur.fillna(work_dur_med).fillna(overall_dur_med), 1.0)
+    raw_dur = raw_dur.where(raw_dur > 0)
+    overall_dur_med = fitted_median(raw_dur, DPWH_DEFAULT_DURATION_DAYS)
+    frame["planned_duration_days"] = raw_dur.fillna(mapped_work_medians(raw_dur)).fillna(overall_dur_med)
 
-    brgy_clean = frame["barangay"].fillna("").astype(str).str.strip()
-    brgy_counts = brgy_clean[brgy_clean != ""].value_counts()
-    frame["barangay_project_density"] = brgy_clean.map(brgy_counts).fillna(0.0).astype(float)
+    brgy = frame["barangay"].fillna("").astype(str).str.strip()
+    years = frame["infra_year"]
+    history = frame.loc[brgy.ne("") & years.notna(), ["infra_year"]].assign(barangay=brgy)
+    public_counts = history.groupby(["barangay", "infra_year"]).size().rename("count").reset_index()
+    prior = {
+        barangay: (grp["infra_year"].to_numpy(), np.r_[0, grp["count"].cumsum().to_numpy()])
+        for barangay, grp in public_counts.groupby("barangay")
+    }
+    frame["barangay_project_density"] = [
+        float(prior[barangay][1][np.searchsorted(prior[barangay][0], year, side="left")])
+        if barangay in prior and pd.notna(year) else 0.0
+        for barangay, year in zip(brgy, years)
+    ]
     return frame
 
 
@@ -1086,28 +1077,19 @@ def run_dpwh_screen(
     @param flood_links_df: Optional Sumbong sa Pangulo flood-control match DataFrame.
     @returns: Full DPWH screen dictionary with records, XAI vectors, surfaces, and barangay_summary.
     """
-    frame = _engineer_dpwh_features(projects_df, flood_links_df)
+    train_mask, cal_mask, eval_mask = _dpwh_time_split(projects_df)
+    training_ids = set(projects_df.loc[train_mask, "dpwh_contract_id"].astype(str))
+    split = pd.Series(
+        np.select([train_mask, cal_mask, eval_mask], ["Training", "Calibration", "Evaluation"], default="Undated"),
+        index=projects_df["dpwh_contract_id"].astype(str),
+    )
+    frame = _engineer_dpwh_features(projects_df, flood_links_df, training_ids=training_ids)
     feat_cols = list(DPWH_FEATURES.keys())
     feat_names = list(DPWH_FEATURES.values())
-
-    years = frame["infra_year"].fillna(2020).astype(int)
-    if int((years == 2023).sum()) >= DPWH_MIN_CALIBRATION_ROWS:
-        train_mask = years <= 2022
-        cal_mask = years == 2023
-    elif int(((years >= 2022) & (years <= 2023)).sum()) >= DPWH_MIN_CALIBRATION_ROWS and int((years <= 2021).sum()) >= 30:
-        train_mask = years <= 2021
-        cal_mask = (years >= 2022) & (years <= 2023)
-    else:
-        order_idx = np.argsort(years.to_numpy(dtype=int), kind="mergesort")
-        n_total = len(frame)
-        n_tr = max(2, int(0.6 * n_total))
-        n_ca = max(2, int(0.2 * n_total))
-        train_mask = pd.Series(False, index=frame.index)
-        cal_mask = pd.Series(False, index=frame.index)
-        train_mask.iloc[order_idx[:n_tr]] = True
-        cal_mask.iloc[order_idx[n_tr:n_tr + n_ca]] = True
-
-    frame["split"] = np.select([train_mask, cal_mask], ["Training", "Calibration"], default="Evaluation")
+    frame["split"] = frame["dpwh_contract_id"].map(split)
+    train_mask = frame["split"].eq("Training")
+    cal_mask = frame["split"].eq("Calibration")
+    eval_mask = frame["split"].eq("Evaluation")
     x_all = frame[feat_cols].to_numpy(dtype=float)
     x_train = x_all[train_mask.to_numpy()]
     x_cal = x_all[cal_mask.to_numpy()]
@@ -1149,9 +1131,10 @@ def run_dpwh_screen(
     groups = {
         "Training": scored.loc[train_mask.to_numpy()].reset_index(drop=True),
         "Calibration": scored.loc[cal_mask.to_numpy()].reset_index(drop=True),
-        "Evaluation": scored,
+        "Evaluation": scored.loc[eval_mask.to_numpy()].reset_index(drop=True),
     }
-    views = {"Training": x_train, "Calibration": x_cal, "Evaluation": x_all}
+    eval_pos = eval_mask.to_numpy()
+    views = {"Training": x_train, "Calibration": x_cal, "Evaluation": x_all[eval_pos], "All": x_all}
 
     core_result: dict[str, Any] = {
         "processed": scored,
@@ -1162,14 +1145,15 @@ def run_dpwh_screen(
         "extended": extended,
         "cutoffs": cutoffs,
         "calibration_scores": calibration_scores,
-        "eval": scored,
-        "effects": effects,
-        "exiffi": exiffi,
-        "local_diffi": loc_diffi,
-        "imbalance_diffi": imb_diffi,
+        "eval": groups["Evaluation"],
+        "all_rows": scored,
+        "effects": effects[eval_pos],
+        "exiffi": exiffi[eval_pos],
+        "local_diffi": loc_diffi[eval_pos],
+        "imbalance_diffi": imb_diffi[eval_pos],
         "global_diffi": glob_diffi,
         "tree_base": tree_base,
-        "path_errors": path_errors,
+        "path_errors": path_errors[eval_pos],
         "baseline_name": "Cost/ABC ratio baseline",
         "features": dict(DPWH_FEATURES),
     }
@@ -1181,9 +1165,9 @@ def run_dpwh_screen(
         contexts = [
             f"{scored.iloc[i]['cost_abc_ratio_feat']:.4f}",
             f"₱{float(scored.iloc[i]['abc_php']):,.0f} vs ₱{float(scored.iloc[i]['abc_peer_median_php']):,.0f}",
-            f"{scored.iloc[i]['variance_days_feat']:+.0f}d",
+            f"{scored.iloc[i]['variance_days']:+.0f}d (observed)" if rec["delay_status"] == "observed" else "Unknown delay; training median used only as model input",
             f"{scored.iloc[i]['planned_duration_days']:.0f}d",
-            f"{int(scored.iloc[i]['barangay_project_density'])} projects",
+            f"{int(scored.iloc[i]['barangay_project_density'])} projects in earlier years",
         ]
         rec["tree_shap"] = effects[i].round(7).tolist()
         rec["local_diffi"] = loc_diffi[i].round(7).tolist()
@@ -1198,6 +1182,7 @@ def run_dpwh_screen(
         checks_list = statutory_procurement_checks("dpwh", rec)
         rec["statutory_checks"] = checks_list
         rec["statutory_flags"] = checks_list
+        rec["budget_assessment"] = budget_comparability("dpwh", rec)
         rec["peer_ids"] = find_nearest_peers(
             scored, x_all, i, "type_of_work", str(rec.get("type_of_work") or ""),
             "dpwh_contract_id", exclude_id=str(rec["dpwh_contract_id"]), k=4,
@@ -1207,6 +1192,7 @@ def run_dpwh_screen(
             if rec["review"]
             else None
         )
+        rec["sensitivity"] = rec_cf
         rec["recourse"] = rec_cf
         rec["counterfactual"] = rec_cf
 
@@ -1216,7 +1202,7 @@ def run_dpwh_screen(
 
     core_result["records"] = raw_records
     core_result["global_xai"] = compute_global_xai_summary(
-        forest, x_all, effects, loc_diffi, exiffi, feat_names, if_cutoff
+        forest, x_all[eval_pos], effects[eval_pos], loc_diffi[eval_pos], exiffi[eval_pos], feat_names, if_cutoff
     )
     core_result["surfaces"] = [
         compute_2d_decision_surface(core_result, 0, 2, grid_size=24),
@@ -1652,27 +1638,14 @@ class LiveXAIEngine:
             for c in self.integrated_data.tenders["classification"].dropna().unique()
             if str(c).strip()
         })
-        active_2025_flagged = [v for v in self.vendor_index if v.get("awards_2025", 0) > 0 and v.get("flags_2025", 0) > 0]
-        active_2025_routine = [v for v in self.vendor_index if v.get("awards_2025", 0) > 0 and v.get("flags_2025", 0) == 0]
-        top_vendor = (
-            active_2025_flagged[0]["awardee_name"]
-            if active_2025_flagged
-            else (self.vendor_index[0]["awardee_name"] if self.vendor_index else "CM'S GENERAL MERCHANDISE AND CONSTRUCTION SUPPLY")
-        )
-        routine_vendor = (
-            active_2025_routine[0]["awardee_name"]
-            if active_2025_routine
-            else (self.vendor_index[min(5, len(self.vendor_index) - 1)]["awardee_name"] if self.vendor_index else top_vendor)
-        )
-
         presets = [
             {
                 "id": "tender_svp_ceiling_rush",
                 "kind": "tender",
                 "label": "SVP Near ₱2M Ceiling · 3-Day Window",
-                "description": "Pre-publication check on a Small Value Procurement notice near RA 12009 ₱2M threshold at quarter-end.",
+                "description": "Fictional short-window small-value procurement scenario; not a legal determination.",
                 "payload": {
-                    "notice_title": "RFQ - Supply & Delivery of Emergency Drainage & Road Rehab Materials (Tagum City)",
+                    "notice_title": "[Fictional] Drainage supplies RFQ",
                     "approved_budget_php": 1_965_000.0,
                     "published_date": "2026-03-28",
                     "closing_date": "2026-03-31",
@@ -1685,9 +1658,9 @@ class LiveXAIEngine:
                 "id": "tender_standard_public_bidding",
                 "kind": "tender",
                 "label": "Standard Competitive Public Bidding · 21 Days",
-                "description": "Routine competitive goods tender with standard 21-day PhilGEPS posting window.",
+                "description": "Fictional goods tender with a 21-day posting window.",
                 "payload": {
-                    "notice_title": "PB - Procurement of Medical & Laboratory Supplies for City Health Office",
+                    "notice_title": "[Fictional] Laboratory supplies invitation",
                     "approved_budget_php": 1_450_000.0,
                     "published_date": "2026-02-10",
                     "closing_date": "2026-03-03",
@@ -1700,10 +1673,10 @@ class LiveXAIEngine:
                 "id": "award_split_burst_svp",
                 "kind": "award",
                 "label": "30-Day Same-Category Burst Near SVP Threshold",
-                "description": "Repeat category award with tight ABC margin and elevated 30-day same-vendor award burst.",
+                "description": "Fictional award with simulated same-vendor history; budget comparability is not established.",
                 "payload": {
-                    "award_title": "SUPPLY & DELIVERY OF CONSTRUCTION MATERIALS FOR BARANGAY DRAINAGE REHAB",
-                    "awardee_name": top_vendor,
+                    "award_title": "[Fictional] Drainage materials award",
+                    "awardee_name": "[Fictional] Example Supplier A",
                     "category": "Construction Materials and Supplies",
                     "contract_amount": 982_500.0,
                     "award_date": "2025-09-29",
@@ -1717,10 +1690,10 @@ class LiveXAIEngine:
                 "id": "award_routine_peer_supply",
                 "kind": "award",
                 "label": "Routine Peer-Median Supply Award",
-                "description": "Competitive mid-quarter goods award priced near historical category median.",
+                "description": "Fictional mid-quarter goods award to compare with its historical category.",
                 "payload": {
-                    "award_title": "PROCUREMENT OF OFFICE EQUIPMENT & CONSUMABLES FOR CITY HALL OPERATIONS",
-                    "awardee_name": routine_vendor,
+                    "award_title": "[Fictional] Office supplies award",
+                    "awardee_name": "[Fictional] Example Supplier B",
                     "category": "General Merchandise",
                     "contract_amount": 185_000.0,
                     "award_date": "2025-05-14",
@@ -1731,6 +1704,11 @@ class LiveXAIEngine:
                 },
             },
         ]
+
+        for preset in presets:
+            preset["fictional"] = True
+            preset["label"] = "Fictional · " + preset["label"]
+            preset["payload"]["fictional"] = True
 
         return {
             "categories": categories,
@@ -1784,59 +1762,59 @@ class LiveXAIEngine:
         if abc is None or abc <= 0:
             raise ValueError("approved_budget_php must be a positive number.")
 
-        pub_raw = _clean_text(payload.get("published_date"))
-        if not pub_raw:
-            pub_raw = str(self.integrated_data.counts["latest_tender_publication_date"])
-        try:
-            pub_day = pd.Timestamp(pub_raw).normalize()
-        except ValueError as err:
-            raise ValueError(f"Invalid published_date: {pub_raw!r}") from err
-
+        pub_day = _local_day(payload.get("published_date"), "published_date")
         window_val = _opt_float(payload.get("notice_window_days"))
         close_raw = _clean_text(payload.get("closing_date"))
-        if window_val is None and close_raw:
-            try:
-                close_day = pd.Timestamp(close_raw).normalize()
-            except ValueError as err:
-                raise ValueError(f"Invalid closing_date: {close_raw!r}") from err
-            window_val = float((close_day - pub_day).days)
-        if window_val is None or window_val <= 0:
-            raise ValueError("notice_window_days must be positive (or closing_date must be after published_date).")
-        window_days = int(max(1, round(window_val)))
+        close_day = _local_day(close_raw, "closing_date") if close_raw else None
+        actual_days = (close_day - pub_day).days if close_day is not None else None
+        if window_val is None:
+            window_val = actual_days
+        if window_val is None or window_val <= 0 or window_val != int(window_val):
+            raise ValueError("notice_window_days must be a positive whole number (or closing_date must follow published_date).")
+        window_days = int(window_val)
+        if actual_days is not None and actual_days != window_days:
+            raise ValueError("closing_date and notice_window_days disagree.")
+        try:
+            closing_value = (close_day if close_day is not None else pub_day + pd.Timedelta(days=window_days)).strftime("%Y-%m-%d")
+        except (ValueError, OverflowError):
+            raise ValueError("notice_window_days places the closing date outside supported dates.") from None
 
-        mode_str = _clean_text(payload.get("procurement_mode")) or "Public Bidding"
-        class_str = _clean_text(payload.get("classification")) or "Goods"
+        mode_str = _clean_text(payload.get("procurement_mode"))
+        class_str = _clean_text(payload.get("classification"))
         title_str = _clean_text(payload.get("notice_title")) or "(Untitled Tender Notice)"
         mode_grp = comparable_mode(mode_str)
+        inputs = {
+            "notice_title": title_str,
+            "fictional": payload.get("fictional") is True,
+            "approved_budget_php": round(abc, 2),
+            "published_date": pub_day.strftime("%Y-%m-%d"),
+            "closing_date": closing_value,
+            "notice_window_days": window_days,
+            "procurement_mode": mode_str or None,
+            "mode_group": mode_grp or None,
+            "classification": class_str or None,
+        }
 
         hist = self.tender_screen["processed"]
         hist_days = hist["published_day"].to_numpy(dtype="datetime64[D]")
         target_np = pub_day.to_datetime64().astype("datetime64[D]")
-        max_hist_day = hist_days.max()
-        anchor_day = (max_hist_day + np.timedelta64(1, "D")) if target_np > max_hist_day else target_np
-
-        lo = int(np.searchsorted(hist_days, anchor_day - np.timedelta64(365, "D"), side="left"))
-        hi = int(np.searchsorted(hist_days, anchor_day, side="left"))
+        lo, hi = strict_prior_window(hist_days, target_np, 365)
+        history = _history_metadata(hist_days, pub_day, int(hi - lo), EVALUATION_START)
         if hi - lo < MIN_PEERS:
-            lo, hi = 0, max(MIN_PEERS, len(hist_days))
-
-        sub_modes = hist["mode_group"].to_numpy()[lo:hi]
-        sub_class = hist["classification"].to_numpy()[lo:hi]
-        sub_bud = hist["approved_budget_php"].to_numpy(dtype=float)[lo:hi]
-        sub_win = hist["notice_window_days"].to_numpy(dtype=float)[lo:hi]
-
-        by_mode = sub_modes == mode_grp
-        by_class = sub_class == class_str
-        both = by_mode & by_class
-        enough_mode = int(np.count_nonzero(by_mode)) >= MIN_PEERS
-        enough_both = int(np.count_nonzero(both)) >= MIN_PEERS
-
-        bud_peers = sub_bud[both] if enough_both else (sub_bud[by_mode] if enough_mode else sub_bud)
-        win_peers = sub_win[by_mode] if enough_mode else sub_win
-        bud_med = float(np.median(bud_peers))
-        win_med = float(np.median(win_peers))
-        prior_mode_share = float(100.0 * np.mean(by_mode))
-        prior_class_share = float(100.0 * np.mean(by_class))
+            return _abstained("tender", inputs, history, "Not enough tenders were published in the preceding 365 days.", insufficient=True)
+        if pub_day < EVALUATION_START:
+            return _abstained("tender", inputs, history, "This model edition was not calibrated before the requested date.")
+        if not mode_str or not class_str:
+            return _abstained("tender", inputs, history, "Procurement mode and classification are required for comparable peers.")
+        cohort = tender_prior_context(
+            hist["approved_budget_php"].to_numpy(dtype=float), hist["notice_window_days"].to_numpy(dtype=float),
+            hist["mode_group"].to_numpy(), hist["classification"].to_numpy(), mode_grp, class_str, lo, hi,
+        )
+        assert cohort is not None
+        bud_med = cohort["budget_peer_median_php"]
+        win_med = cohort["window_peer_median_days"]
+        prior_mode_share = cohort["prior_mode_share"]
+        prior_class_share = cohort["prior_class_share"]
         q_days = int(((pub_day + pd.offsets.QuarterEnd(0)) - pub_day).days)
 
         x_vec = np.array([
@@ -1868,24 +1846,15 @@ class LiveXAIEngine:
         ]
 
         row_dict = {
-            "notice_title": title_str,
-            "approved_budget_php": round(abc, 2),
-            "published_date": pub_day.strftime("%Y-%m-%d"),
-            "closing_date": close_raw or (pub_day + pd.Timedelta(days=window_days)).strftime("%Y-%m-%d"),
-            "notice_window_days": window_days,
-            "procurement_mode": mode_str,
-            "mode_group": mode_grp,
-            "classification": class_str,
-            "budget_peer_median_php": round(bud_med, 2),
-            "window_peer_median_days": round(win_med, 2),
-            "prior_mode_share": round(prior_mode_share, 4),
-            "prior_class_share": round(prior_class_share, 4),
+            **inputs, **cohort,
             "days_to_quarter_end": q_days,
         }
 
-        eval_df = scr["eval"]
+        eval_all = scr["eval"]
+        prior_mask = (eval_all["published_day"].lt(pub_day) & eval_all["published_day"].ge(pub_day - pd.Timedelta(days=365))).to_numpy()
+        eval_df = eval_all.loc[prior_mask]
         peer_ids = find_nearest_peers(
-            eval_df, scr["views"]["Evaluation"], None, "mode_group", mode_grp,
+            eval_df, scr["views"]["Evaluation"][prior_mask], None, "mode_group", mode_grp,
             "bid_reference", k=4, target_vec=x_vec,
         )
         peer_map = {str(r["bid_reference"]): r for r in _sanitize_json_records(eval_df)}
@@ -1910,6 +1879,7 @@ class LiveXAIEngine:
         return {
             **row_dict,
             "kind": "tender",
+            "status": "scored", "scoring_status": "scored", "history": history,
             "input": row_dict,
             "feature_names": feat_names,
             "feature_vector": [round(float(v), 6) for v in x_vec],
@@ -1929,10 +1899,12 @@ class LiveXAIEngine:
                 shap_vals, base_path, int(scr["forest"].max_samples_), feat_names, if_cut, contexts
             ),
             "consensus": compute_xai_consensus(shap_vals, loc_d, exiffi_arr[0], feat_names, is_if, is_eif),
+            "sensitivity": recourse_obj,
             "recourse": recourse_obj,
             "counterfactual": recourse_obj,
             "statutory_checks": checks_obj,
             "statutory_flags": checks_obj,
+            "budget_assessment": budget_comparability("tender", row_dict),
             "peer_ids": peer_ids,
             "peers": peers,
             "nearest_peers": peers,
@@ -1948,53 +1920,52 @@ class LiveXAIEngine:
         if amount is None or amount <= 0:
             raise ValueError("contract_amount must be a positive number.")
 
-        date_raw = _clean_text(payload.get("award_date")) or "2025-12-15"
-        try:
-            award_day = pd.Timestamp(date_raw).normalize()
-        except ValueError as err:
-            raise ValueError(f"Invalid award_date: {date_raw!r}") from err
-
+        award_day = _local_day(payload.get("award_date"), "award_date")
         title_str = _clean_text(payload.get("award_title")) or "(Untitled Contract Award)"
-        vendor_str = _clean_text(payload.get("awardee_name")) or "(Unspecified Vendor)"
+        vendor_str = _clean_text(payload.get("awardee_name"))
         cat_str = _clean_text(payload.get("category")) or MISSING_CATEGORY
         abc_opt = _opt_float(payload.get("approved_budget_php"))
         mode_opt = _clean_text(payload.get("procurement_mode")) or None
+        inputs = {
+            "award_title": title_str, "awardee_name": vendor_str or None, "category": cat_str,
+            "fictional": payload.get("fictional") is True,
+            "contract_amount": round(amount, 2), "award_date": award_day.strftime("%Y-%m-%d"),
+            "approved_budget_php": round(abc_opt, 2) if abc_opt is not None and abc_opt > 0 else None,
+            "procurement_mode": mode_opt,
+        }
 
         v_key = _normalize_key(vendor_str)
         c_key = _normalize_key(cat_str)
-
         hist = self.award_screen["processed"]
         hist_days = hist["award_date"].dt.normalize().to_numpy(dtype="datetime64[D]")
         target_np = award_day.to_datetime64().astype("datetime64[D]")
-        max_hist_day = hist_days.max()
-        anchor_day = (max_hist_day + np.timedelta64(1, "D")) if target_np > max_hist_day else target_np
-
-        lo_365 = int(np.searchsorted(hist_days, anchor_day - np.timedelta64(365, "D"), side="left"))
-        hi = int(np.searchsorted(hist_days, anchor_day, side="left"))
-        lo_30 = int(np.searchsorted(hist_days, anchor_day - np.timedelta64(30, "D"), side="left"))
+        lo_365, hi = strict_prior_window(hist_days, target_np, 365)
+        lo_30, _ = strict_prior_window(hist_days, target_np, 30)
+        history = _history_metadata(hist_days, award_day, int(hi - lo_365), TEST_FROM)
         if hi - lo_365 < MIN_PEERS:
-            lo_365, hi = 0, max(MIN_PEERS, len(hist_days))
-            lo_30 = max(0, hi - 30)
-
-        sub_cats = hist["category_key"].to_numpy()[lo_365:hi]
-        sub_vendors = hist["vendor_key"].to_numpy()[lo_365:hi]
-        sub_money = hist["contract_amount"].to_numpy(dtype=float)[lo_365:hi]
-
-        cat_matches = sub_cats == c_key
-        cat_365_count = int(np.count_nonzero(cat_matches))
-        peer_money = sub_money[cat_matches] if cat_365_count >= MIN_PEERS else sub_money
-        peer_med = float(np.median(peer_money))
-        peer_scope = "Category" if cat_365_count >= MIN_PEERS else "Citywide fallback"
-
-        hist_share = float(100.0 * np.mean(sub_vendors == v_key)) if v_key else 0.0
-        rec_cats = hist["category_key"].to_numpy()[lo_30:hi]
-        rec_vendors = hist["vendor_key"].to_numpy()[lo_30:hi]
-        hist_30d = int(np.sum((rec_vendors == v_key) & (rec_cats == c_key))) if v_key else 0
-
+            return _abstained("award", inputs, history, "Not enough awards were recorded in the preceding 365 days.", insufficient=True)
+        if award_day < TEST_FROM:
+            return _abstained("award", inputs, history, "This model edition was not calibrated before the requested date.")
+        if not v_key:
+            return _abstained("award", inputs, history, "A supplier name is required to establish vendor history.")
+        cohort = award_prior_context(
+            hist["contract_amount"].to_numpy(dtype=float), hist["category_key"].to_numpy(),
+            hist["vendor_key"].to_numpy(), c_key, v_key, lo_365, hi, lo_30,
+        )
+        assert cohort is not None
+        peer_med = cohort["peer_median_php"]
+        peer_scope = cohort["peer_scope"]
+        cat_365_count = cohort["category_365d"]
         share_override = _opt_float(payload.get("vendor_share_pct_override"))
         burst_override = _opt_float(payload.get("vendor_category_30d_override"))
-        vendor_share = max(0.0, share_override) if share_override is not None else hist_share
-        vendor_30d = max(0, int(round(burst_override))) if burst_override is not None else hist_30d
+        if (share_override is not None or burst_override is not None) and not inputs["fictional"]:
+            raise ValueError("Vendor history overrides are available only for fictional scenarios.")
+        if share_override is not None and not 0 <= share_override <= 100:
+            raise ValueError("vendor_share_pct_override must be between 0 and 100.")
+        if burst_override is not None and (burst_override < 0 or not burst_override.is_integer()):
+            raise ValueError("vendor_category_30d_override must be a non-negative whole number.")
+        vendor_share = share_override if share_override is not None else cohort["vendor_share_pct"]
+        vendor_30d = int(burst_override) if burst_override is not None else cohort["vendor_category_30d"]
         q_days = int(((award_day + pd.offsets.QuarterEnd(0)) - award_day).days)
 
         x_vec = np.array([
@@ -2026,41 +1997,26 @@ class LiveXAIEngine:
         ]
 
         row_dict = {
-            "award_title": title_str,
-            "awardee_name": vendor_str,
-            "category": cat_str,
-            "contract_amount": round(amount, 2),
-            "award_date": award_day.strftime("%Y-%m-%d"),
-            "approved_budget_php": round(abc_opt, 2) if abc_opt is not None and abc_opt > 0 else None,
-            "procurement_mode": mode_opt,
-            "peer_median_php": round(peer_med, 2),
-            "peer_scope": peer_scope,
+            **inputs, **cohort,
             "vendor_share_pct": round(vendor_share, 4),
-            "vendor_category_30d": int(vendor_30d),
+            "vendor_category_30d": vendor_30d,
             "days_to_quarter_end": q_days,
-            "category_365d": cat_365_count,
+            "hypothetical_vendor_overrides": share_override is not None or burst_override is not None,
         }
 
-        vendor_profile = self._vendor_map.get(v_key)
-        if vendor_profile is not None:
-            v_prof_out = {"is_known_vendor": True, **vendor_profile}
-        else:
-            v_prof_out = {
-                "is_known_vendor": False,
-                "awardee_name": vendor_str,
-                "total_awards": 0,
-                "total_amount_php": 0.0,
-                "awards_2025": 0,
-                "flags_2025": 0,
-                "max_burst_30d": 0,
-                "top_category": cat_str,
-                "share_pct": 0.0,
-                "max_score_2025": 0.0,
-            }
+        v_prof_out = {
+            "is_known_vendor": bool((hist["vendor_key"].to_numpy()[:hi] == v_key).any()),
+            "as_of_date": history["as_of_date"],
+            "awardee_name": vendor_str,
+            "prior_365d_share_pct": cohort["vendor_share_pct"],
+            "prior_30d_same_category_awards": cohort["vendor_category_30d"],
+        }
 
-        eval_df = self.award_eval_with_links
+        eval_all = self.award_eval_with_links
+        prior_mask = (eval_all["award_date"].lt(award_day) & eval_all["award_date"].ge(award_day - pd.Timedelta(days=365))).to_numpy()
+        eval_df = eval_all.loc[prior_mask]
         peer_ids = find_nearest_peers(
-            eval_df, scr["views"]["Evaluation"], None, "category", cat_str,
+            eval_df, scr["views"]["Evaluation"][prior_mask], None, "category", cat_str,
             "record_id", k=4, target_vec=x_vec,
         )
         peer_map = {str(r["record_id"]): r for r in _sanitize_json_records(eval_df)}
@@ -2084,6 +2040,7 @@ class LiveXAIEngine:
         return {
             **row_dict,
             "kind": "award",
+            "status": "scored", "scoring_status": "scored", "history": history,
             "input": row_dict,
             "vendor_profile": v_prof_out,
             "feature_names": feat_names,
@@ -2104,10 +2061,12 @@ class LiveXAIEngine:
                 shap_vals, base_path, int(scr["forest"].max_samples_), feat_names, if_cut, contexts
             ),
             "consensus": compute_xai_consensus(shap_vals, loc_d, exiffi_arr[0], feat_names, is_if, is_eif),
+            "sensitivity": recourse_obj,
             "recourse": recourse_obj,
             "counterfactual": recourse_obj,
             "statutory_checks": checks_obj,
             "statutory_flags": checks_obj,
+            "budget_assessment": budget_comparability("award", row_dict),
             "peer_ids": peer_ids,
             "peers": peers,
             "nearest_peers": peers,
@@ -2125,7 +2084,7 @@ class LiveXAIEngine:
         if kind == "tender":
             return self.tender_screen, self.tender_screen["eval"], "bid_reference"
         if kind == "dpwh":
-            return self.dpwh_screen, self.dpwh_screen["eval"], "dpwh_contract_id"
+            return self.dpwh_screen, self.dpwh_screen["all_rows"], "dpwh_contract_id"
         raise ValueError(f"Unsupported screen kind: {kind!r}")
 
     def simulate_whatif(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -2143,7 +2102,7 @@ class LiveXAIEngine:
             if len(matches) == 0:
                 raise ValueError(f"Unknown {kind} {id_col}: {rec_id_raw!r}")
             pos = int(matches[0])
-            x_base = scr["views"]["Evaluation"][pos].copy()
+            x_base = scr["views"]["All" if kind == "dpwh" else "Evaluation"][pos].copy()
             base_row = eval_df.iloc[pos].to_dict()
         else:
             x_base = np.median(scr["views"]["Training"], axis=0).copy()
@@ -2161,13 +2120,13 @@ class LiveXAIEngine:
             elif (alr := _opt_float(overrides.get("amount_log_ratio"))) is not None:
                 x_mod[0] = alr
             if (vs := _opt_float(overrides.get("vendor_share_pct"))) is not None:
-                x_mod[1] = max(0.0, vs)
+                raise ValueError("Historical vendor share is a fixed context; it cannot be changed by this simulation.")
             if (vc := _opt_float(overrides.get("vendor_category_30d"))) is not None:
-                x_mod[2] = max(0.0, vc)
+                raise ValueError("Historical vendor award counts are fixed context; they cannot be changed by this simulation.")
             if (dq := _opt_float(overrides.get("days_to_quarter_end"))) is not None:
-                x_mod[3] = max(0.0, dq)
+                raise ValueError("Quarter-end context is derived from the historical record date.")
             if (c365 := _opt_float(overrides.get("category_365d"))) is not None:
-                x_mod[4] = max(0.0, c365)
+                raise ValueError("Historical category volume is fixed context.")
 
         elif kind == "tender":
             bud_med = max(_opt_float(base_row.get("budget_peer_median_php")) or 300_000.0, 1.0)
@@ -2185,11 +2144,11 @@ class LiveXAIEngine:
             elif (wlr := _opt_float(overrides.get("window_log_ratio"))) is not None:
                 x_mod[1] = wlr
             if (pms := _opt_float(overrides.get("prior_mode_share"))) is not None:
-                x_mod[2] = float(np.clip(pms, 0.0, 100.0))
+                raise ValueError("Historical mode share is fixed context; it cannot be changed by this simulation.")
             if (pcs := _opt_float(overrides.get("prior_class_share"))) is not None:
-                x_mod[3] = float(np.clip(pcs, 0.0, 100.0))
+                raise ValueError("Historical classification share is fixed context; it cannot be changed by this simulation.")
             if (dq := _opt_float(overrides.get("days_to_quarter_end"))) is not None:
-                x_mod[4] = max(0.0, dq)
+                raise ValueError("Quarter-end context is derived from the historical record date.")
 
         else:  # dpwh
             abc_med = max(_opt_float(base_row.get("abc_peer_median_php")) or 9_000_000.0, 1.0)
@@ -2212,7 +2171,7 @@ class LiveXAIEngine:
             if (dur := _opt_float(overrides.get("planned_duration_days"))) is not None:
                 x_mod[3] = max(1.0, dur)
             if (dens := _opt_float(overrides.get("barangay_project_density"))) is not None:
-                x_mod[4] = max(0.0, dens)
+                raise ValueError("Historical barangay density is fixed context.")
 
         if_score = float(-scr["forest"].score_samples(x_mod[None, :])[0])
         eif_arr, exiffi_arr = scr["extended"].score(scr["scaler"].transform(x_mod[None, :]), explain=True)
@@ -2228,6 +2187,7 @@ class LiveXAIEngine:
         return {
             "kind": kind,
             "record_id": rec_id_raw or None,
+            "scope": "model_input_sensitivity",
             "original_score": round(orig_score, 6),
             "anomaly_score": round(if_score, 6),
             "extended_score": round(eif_score, 6),

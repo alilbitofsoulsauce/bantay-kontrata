@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "unscored_source_examples",
+  "source_system": "da_ffedis",
+  "capture_date_ph": "2026-12-06",
+  "procuring_entity": "City Government of Tagum",
+  "procurement_mode": "Negotiated Procurement - Sagip Saka",
+  "coverage": "two individually selected public notices; no population denominator or completeness claim",
+  "score_eligible": false,
+  "holdout_eligible": false,
+  "records": [
+    {
+      "notice_page_id": "8604",
+      "posted_reference": "100-26-10-02645",
+      "official_url": "https://www.ffedis.da.gov.ph/negotiated-procurement/public/view/8604",
+      "subject": "City veterinary breeding stock",
+      "published_date": "2026-11-09",
+      "portal_close_date": "2026-11-13",
+      "portal_close_time_as_displayed": "03:00 PM",
+      "status_as_displayed": "Closed Expired",
+      "approved_budget_php": "1046000.00",
+      "proposal_listing": "displayed",
+      "award_document_observation": "not_established_by_this_capture"
+    },
+    {
+      "notice_page_id": "9135",
+      "posted_reference": "100-26-11-02911",
+      "official_url": "https://www.ffedis.da.gov.ph/negotiated-procurement/public/view/9135",
+      "subject": "Food subsidy for fire stations",
+      "published_date": "2026-11-19",
+      "portal_close_date": "2026-11-23",
+      "portal_close_time_as_displayed": "03:00 PM",
+      "status_as_displayed": "Closed Expired",
+      "approved_budget_php": "109500.00",
+      "proposal_listing": "displayed",
+      "award_document_observation": "portal_explicitly_says_no_notice_of_award_file_uploaded",
+      "contract_and_ntp_observation": "portal_explicitly_says_no_files_uploaded"
+    }
+  ],
+  "limits": [
+    "Official public page IDs and posted references are source-specific; no PhilGEPS or award linkage has been established.",
+    "Budget is an observed proposed amount, not expenditure or award amount.",
+    "A missing attachment at observation does not prove that an award, contract, or purchase did not exist.",
+    "No attachments, personal contacts, scoring features for a live queue, or outcome labels are included."
+  ]
+}

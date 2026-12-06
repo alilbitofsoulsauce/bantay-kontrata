@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "kind": "unscored_deadline_evidence_examples",
+  "source_system": "modern",
+  "captured_on_ph": "2026-12-06",
+  "procuring_entity": "CITY OF TAGUM DAVAO DEL NORTE",
+  "scope": "two individually inspected public notice examples; not a representative sample or an untouched evaluation",
+  "score_eligible": false,
+  "holdout_eligible": false,
+  "records": [
+    {
+      "reference": "126253",
+      "subject": "Madaum Creek structural materials",
+      "case_note": "The approved structured supplement displays revised times; its submission time matches the current portal close. The signed notice PDF table corroborates the opening-date change, not revised submission or opening times. Its explanatory paragraph references November 30 as an initial cutoff, unlike the structured original. The effective submission history is not independently resolved.",
+      "source_notice": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/126253",
+      "source_supplement": "https://philgeps.gov.ph/Indexes/tender_corr_details/126253",
+      "signed_notice_source": "https://philgeps.gov.ph/portal_documents/bid_notice_documents/bid_notice_126253/bid_notice_corrigendum_document/1795082415_3c1fb05c_Notice_of_Change_of_Biddings_Schedule.pdf",
+      "signed_notice_observation": {"locator": "page 2, explanatory paragraph and opening-date change table", "opening_original_date": "2026-12-01", "opening_revised_date": "2026-12-02", "initial_submission_date_in_explanatory_text": "2026-11-30", "scope_limit": "table supplies opening dates only, not submission or opening times"},
+      "supplement_status_as_displayed": "Approved",
+      "supplement_documents_published_as_displayed": "2026-11-19T18:06:00+08:00",
+      "publication_as_displayed": "2026-11-07T00:00:00+08:00",
+      "events": [
+        {
+          "type": "original_submission",
+          "time": "2026-12-01T08:30:00+08:00",
+          "locator": "Supplement details > Bid Notice > Bid Submission Deadline"
+        },
+        {
+          "type": "original_opening",
+          "time": "2026-12-01T09:00:00+08:00",
+          "locator": "Supplement details > Bid Notice > Bid Opening Start"
+        },
+        {
+          "type": "supplement_submission",
+          "time": "2026-12-01T17:00:00+08:00",
+          "locator": "Supplement details > Bid Supplement 1 > Bid Submission Deadline"
+        },
+        {
+          "type": "supplement_opening",
+          "time": "2026-12-02T09:00:00+08:00",
+          "locator": "Supplement details > Bid Supplement 1 > Bid Opening Start"
+        },
+        {
+          "type": "portal_close",
+          "time": "2026-12-01T17:00:00+08:00",
+          "locator": "Notice > Schedule of activity > Closing Date"
+        }
+      ]
+    },
+    {
+      "reference": "161873",
+      "subject": "Gift packs for the city's Handog Saya program",
+      "case_note": "The notice shows three distinct times; the page displays zero supplements at observation. This does not establish the absence of amendments or the actual deadline enforced.",
+      "source_notice": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161873",
+      "supplements_displayed": 0,
+      "publication_as_displayed": "2026-11-25T00:00:00+08:00",
+      "events": [
+        {
+          "type": "invitation_submission",
+          "time": "2026-12-01T17:00:00+08:00",
+          "locator": "Notice > Description > Invitation to Bid"
+        },
+        {
+          "type": "portal_close",
+          "time": "2026-12-02T08:30:00+08:00",
+          "locator": "Notice > Schedule of activity > Closing Date"
+        },
+        {
+          "type": "invitation_opening",
+          "time": "2026-12-02T09:00:00+08:00",
+          "locator": "Notice > Description > Invitation to Bid"
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "These are factual fields verified in December from retrospective pages, not notices captured at publication time.",
+    "Publisher timestamps and later observation time are separate. Times are Philippine local time and minute precision; zero seconds are serialization only.",
+    "No sign-in, attachments, contact details, independent reviewer labels, award findings, or training features."
+  ]
+}

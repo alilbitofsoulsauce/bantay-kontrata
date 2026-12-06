@@ -1,0 +1,79 @@
+[
+  {
+    "id": "tagum-11424537",
+    "title": "Pagsabangan evacuation site materials",
+    "official_reference": "11424537",
+    "summary": "The City of Tagum invitation names a bid submission deadline that differs from the portal closing field. The portal value instead matches the bid opening listed in the invitation.",
+    "evidence_outcome": "documented_discrepancy",
+    "source_limit": "The public notice supports separate submission, opening, and portal closing observations and two lot budgets. It does not establish a lot-to-award pairing or which deadline applied in practice. No pricing ratio or compliance finding is inferred.",
+    "source_type": "official_notice",
+    "source_label": "PhilGEPS Bid Notice Abstract and embedded Invitation to Bid",
+    "source_url": "https://notices.philgeps.gov.ph/GEPSNONPILOT/Tender/PrintableBidNoticeAbstractUI.aspx?refid=11424537",
+    "source_version": "Portal last updated 7 December 2024, 10:33 a.m. (PHT)",
+    "source_checked_on": "2026-12-06",
+    "reviewer_prompt": "If the operative deadline or a lot-to-award link matters, obtain the signed invitation, any issued bulletins, and the lot breakdown in the Notice of Award or Abstract of Bids.",
+    "timeline": [
+      {
+        "role": "bid_submission",
+        "label": "Submission deadline in invitation",
+        "value": "2024-11-25T17:00:00+08:00",
+        "excerpt": "November 25, 2024, 5:00 PM",
+        "source_section": "Description > Invitation to Bid > BAC Activities Schedule",
+        "evidence_note": "Supports the submission deadline printed in the invitation.",
+        "source_url": "https://notices.philgeps.gov.ph/GEPSNONPILOT/Tender/PrintableBidNoticeAbstractUI.aspx?refid=11424537"
+      },
+      {
+        "role": "bid_opening",
+        "label": "Bid opening in invitation",
+        "value": "2024-11-26T09:00:00+08:00",
+        "excerpt": "November 26, 2024, 9:00 AM",
+        "source_section": "Description > Invitation to Bid > BAC Activities Schedule",
+        "evidence_note": "Matches the portal closing value, not the printed submission deadline.",
+        "source_url": "https://notices.philgeps.gov.ph/GEPSNONPILOT/Tender/PrintableBidNoticeAbstractUI.aspx?refid=11424537"
+      },
+      {
+        "role": "portal_close",
+        "label": "Closing date/time displayed by portal",
+        "value": "2024-11-26T09:00:00+08:00",
+        "excerpt": "26/11/2024 09:00 AM",
+        "source_section": "Bid Notice Abstract > Closing Date / Time",
+        "evidence_note": "This portal field cannot by itself establish when bids were due.",
+        "source_url": "https://notices.philgeps.gov.ph/GEPSNONPILOT/Tender/PrintableBidNoticeAbstractUI.aspx?refid=11424537"
+      }
+    ],
+    "lot_budgets": [
+      {
+        "label": "Lot 1: Hardware supplies",
+        "amount_php": 323791,
+        "excerpt": "323,791.00",
+        "source_section": "Line Items > Item No. 1",
+        "evidence_note": "Establishes the posted lot budget, not a lot-specific award amount.",
+        "source_url": "https://notices.philgeps.gov.ph/GEPSNONPILOT/Tender/PrintableBidNoticeAbstractUI.aspx?refid=11424537"
+      },
+      {
+        "label": "Lot 2: Aggregates and related materials",
+        "amount_php": 702876,
+        "excerpt": "702,876.00",
+        "source_section": "Line Items > Item No. 2",
+        "evidence_note": "Establishes the posted lot budget, not a lot-specific award amount.",
+        "source_url": "https://notices.philgeps.gov.ph/GEPSNONPILOT/Tender/PrintableBidNoticeAbstractUI.aspx?refid=11424537"
+      }
+    ]
+  },
+  {
+    "id": "unlinked-award-example",
+    "title": "Training example: award budget cannot be verified",
+    "official_reference": null,
+    "summary": "A fictional award export lists identical budget and award amounts, but has no tender reference or lot-level documentation. Copying the same value does not supply an independent budget.",
+    "evidence_outcome": "not_assessable",
+    "source_limit": "No actual award or supplier is represented. There is no verified denominator, so the workbench cannot assess a price margin or draw a conclusion about competition.",
+    "source_type": "synthetic_example",
+    "source_label": "Fictional training example",
+    "source_url": null,
+    "source_version": null,
+    "source_checked_on": null,
+    "reviewer_prompt": "Find the original notice and a matching award document at the same lot or scope. Leave this unresolved until the link and budget are verified.",
+    "timeline": [],
+    "lot_budgets": []
+  }
+]

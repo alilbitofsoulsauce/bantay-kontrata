@@ -161,6 +161,12 @@ def build_integrated_data(data_dir=ROOT / "data"):
     tenders["official_notice_link"] = TENDER_LOOKUP + tenders.bid_reference
     tenders = tenders.merge(tender_award_totals(official), on="bid_reference", how="left", validate="one_to_one")
     tenders["observed_official_awards"] = tenders.observed_official_awards.fillna(0).astype(int)
+    status = tenders.get("award_aggregate_status", pd.Series("not_assessed", index=tenders.index))
+    incomplete = status.eq("incomplete_due_to_unresolved_awards")
+    tenders["award_aggregate_status"] = status.where(incomplete, tenders.observed_official_awards.gt(0).map({
+        True: "observed_in_extract", False: "not_observed_in_extract",
+    }))
+    tenders.loc[incomplete, "observed_official_award_total_php"] = float("nan")
     tenders["observed_award_total_to_abc"] = tenders.observed_official_award_total_php / tenders.approved_budget_php
 
     links, unresolved = reconcile_awards(archive, official)

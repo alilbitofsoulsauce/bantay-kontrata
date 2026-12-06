@@ -1,0 +1,813 @@
+{
+  "benchmark_version": "peer-tail-chronological-v1",
+  "queue_share": 0.05,
+  "trials_per_scenario": 16,
+  "draw_seed": 15073,
+  "tie_seed": 99041,
+  "interpretation": "Injected feature edits on chronologically held-out records are not fraud labels, legal determinations, reviewer usefulness, or independent test cases across trials.",
+  "primary_input_sha256": {
+    "tagum_awards.csv": "1a87ddbe1ad9ad033ddab84e624163b611954c8fc565e91de5c5d5f6a23c5e7a",
+    "tagum_dpwh.csv": "253f84e8985dcf9b078bd686717bf8621756c87c81fc34f970e3ec5eb17cc4f8",
+    "official/tagum_2025_prototype_award_links.csv": "e502bed91553a99461c217321de2493d659daa7d586ecf5a75a524c74798ab05",
+    "official/tagum_dpwh_flood_matches.csv": "a93d483a030818cf11e42576686c5d227bbe702b67c20e2210ab0e711e28e98d",
+    "official/tagum_philgeps_awards.csv": "8993ed8a71c5067a9979a4abd7b957e2e3ff9399253a5e289eadeff940cf88ee",
+    "official/tagum_philgeps_line_items.csv": "7479a4e7b7b76b49bf668b3879c1d536198c6fd039ea73ac837269459340bd48",
+    "official/tagum_philgeps_tenders.csv": "8bb841b7daf5fc9f007c385bbd92a2fe7c4a856be181c5c2229ff89aa7c9a91f",
+    "official/tagum_philgeps_verified_abstracts.csv": "2c77d68fd9b8575e781d0f7bc75dbca8ea809a821cbca28023efe0ff3a8a3ad7",
+    "official/tagum_verified_abstract_award_links.csv": "d45cc92291fed8411230a64f57398fcfa54a1fafb5601a90ce2024f2ade96d36"
+  },
+  "domains": {
+    "award": {
+      "rows": {
+        "Training": {
+          "count": 7807,
+          "start": "2018-01-04",
+          "end": "2023-12-29"
+        },
+        "Calibration": {
+          "count": 1578,
+          "start": "2024-01-03",
+          "end": "2024-12-28"
+        },
+        "Evaluation": {
+          "count": 1317,
+          "start": "2025-01-02",
+          "end": "2025-12-08"
+        }
+      },
+      "per_scenario": [
+        {
+          "scenario": "Amount ×0.25",
+          "eligible": 1317,
+          "synthetic_per_trial": 66,
+          "review_budget": 66,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.10380712603722421,
+              "precision_at_k": 0.09564393939393939,
+              "recall_at_k": 0.09564393939393939,
+              "cutoff_tie_count": 2.0625,
+              "paired_win": 0.7291666666666666
+            },
+            "Univariate tail union": {
+              "average_precision": 0.07556306637377588,
+              "precision_at_k": 0.0672348484848485,
+              "recall_at_k": 0.0672348484848485,
+              "cutoff_tie_count": 5.625,
+              "paired_win": 0.6931818181818182
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.051776317516110115,
+              "precision_at_k": 0.04166666666666667,
+              "recall_at_k": 0.04166666666666667,
+              "cutoff_tie_count": 8,
+              "paired_win": 0.5
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.09803000078225253,
+              "precision_at_k": 0.08901515151515152,
+              "recall_at_k": 0.08901515151515152,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.7121212121212122
+            },
+            "Isolation Forest": {
+              "average_precision": 0.06743878264301517,
+              "precision_at_k": 0.08333333333333334,
+              "recall_at_k": 0.08333333333333334,
+              "cutoff_tie_count": 1.125,
+              "paired_win": 0.7443181818181819
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.06920228476698223,
+              "precision_at_k": 0.054924242424242424,
+              "recall_at_k": 0.054924242424242424,
+              "cutoff_tie_count": 2.4375,
+              "paired_win": 0.7102272727272727
+            }
+          }
+        },
+        {
+          "scenario": "Amount ×0.5",
+          "eligible": 1317,
+          "synthetic_per_trial": 66,
+          "review_budget": 66,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.06144969123410088,
+              "precision_at_k": 0.040719696969696975,
+              "recall_at_k": 0.040719696969696975,
+              "cutoff_tie_count": 1.625,
+              "paired_win": 0.6515151515151515
+            },
+            "Univariate tail union": {
+              "average_precision": 0.056836253332115054,
+              "precision_at_k": 0.04734848484848485,
+              "recall_at_k": 0.04734848484848485,
+              "cutoff_tie_count": 6,
+              "paired_win": 0.5838068181818181
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.053741595736547944,
+              "precision_at_k": 0.05681818181818182,
+              "recall_at_k": 0.05681818181818182,
+              "cutoff_tie_count": 8,
+              "paired_win": 0.5
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.06423606383718311,
+              "precision_at_k": 0.032196969696969696,
+              "recall_at_k": 0.032196969696969696,
+              "cutoff_tie_count": 1.125,
+              "paired_win": 0.6439393939393939
+            },
+            "Isolation Forest": {
+              "average_precision": 0.056775192533508115,
+              "precision_at_k": 0.06060606060606061,
+              "recall_at_k": 0.06060606060606061,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.6595643939393939
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.05797140462846123,
+              "precision_at_k": 0.058712121212121215,
+              "recall_at_k": 0.058712121212121215,
+              "cutoff_tie_count": 3.625,
+              "paired_win": 0.6268939393939393
+            }
+          }
+        },
+        {
+          "scenario": "Amount ×2",
+          "eligible": 1317,
+          "synthetic_per_trial": 66,
+          "review_budget": 66,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.07433736897286272,
+              "precision_at_k": 0.08617424242424243,
+              "recall_at_k": 0.08617424242424243,
+              "cutoff_tie_count": 2.3125,
+              "paired_win": 0.6586174242424243
+            },
+            "Univariate tail union": {
+              "average_precision": 0.07155951221349327,
+              "precision_at_k": 0.08806818181818182,
+              "recall_at_k": 0.08806818181818182,
+              "cutoff_tie_count": 5.8125,
+              "paired_win": 0.6240530303030303
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.056121944267355305,
+              "precision_at_k": 0.06628787878787878,
+              "recall_at_k": 0.06628787878787878,
+              "cutoff_tie_count": 8,
+              "paired_win": 0.5
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.0779952486449432,
+              "precision_at_k": 0.09659090909090909,
+              "recall_at_k": 0.09659090909090909,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.6676136363636365
+            },
+            "Isolation Forest": {
+              "average_precision": 0.06545518689598018,
+              "precision_at_k": 0.07765151515151515,
+              "recall_at_k": 0.07765151515151515,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.6278409090909091
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.06727545662454268,
+              "precision_at_k": 0.06534090909090909,
+              "recall_at_k": 0.06534090909090909,
+              "cutoff_tie_count": 3.4375,
+              "paired_win": 0.6789772727272728
+            }
+          }
+        },
+        {
+          "scenario": "Amount ×4",
+          "eligible": 1317,
+          "synthetic_per_trial": 66,
+          "review_budget": 66,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.13702836566102236,
+              "precision_at_k": 0.15056818181818182,
+              "recall_at_k": 0.15056818181818182,
+              "cutoff_tie_count": 2.625,
+              "paired_win": 0.7916666666666666
+            },
+            "Univariate tail union": {
+              "average_precision": 0.09989714663120294,
+              "precision_at_k": 0.12121212121212122,
+              "recall_at_k": 0.12121212121212122,
+              "cutoff_tie_count": 5.3125,
+              "paired_win": 0.7632575757575757
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.053282296187611045,
+              "precision_at_k": 0.05113636363636363,
+              "recall_at_k": 0.05113636363636363,
+              "cutoff_tie_count": 8,
+              "paired_win": 0.5
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.14653356380903446,
+              "precision_at_k": 0.17613636363636365,
+              "recall_at_k": 0.17613636363636365,
+              "cutoff_tie_count": 1.4375,
+              "paired_win": 0.8177083333333333
+            },
+            "Isolation Forest": {
+              "average_precision": 0.0815029300724788,
+              "precision_at_k": 0.0946969696969697,
+              "recall_at_k": 0.0946969696969697,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.7850378787878788
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.08303769250357991,
+              "precision_at_k": 0.07670454545454547,
+              "recall_at_k": 0.07670454545454547,
+              "cutoff_tie_count": 2.6875,
+              "paired_win": 0.8049242424242424
+            }
+          }
+        },
+        {
+          "scenario": "Vendor × history +4",
+          "eligible": 894,
+          "synthetic_per_trial": 45,
+          "review_budget": 45,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.07760943759903689,
+              "precision_at_k": 0.07777777777777778,
+              "recall_at_k": 0.07777777777777778,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.7784722222222222
+            },
+            "Univariate tail union": {
+              "average_precision": 0.09062165647190215,
+              "precision_at_k": 0.075,
+              "recall_at_k": 0.075,
+              "cutoff_tie_count": 5,
+              "paired_win": 0.9194444444444445
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.1296299992603217,
+              "precision_at_k": 0.08472222222222223,
+              "recall_at_k": 0.08472222222222223,
+              "cutoff_tie_count": 10.1875,
+              "paired_win": 0.9958333333333333
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.056747802174185236,
+              "precision_at_k": 0.049999999999999996,
+              "recall_at_k": 0.049999999999999996,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.5
+            },
+            "Isolation Forest": {
+              "average_precision": 0.09404373324201852,
+              "precision_at_k": 0.12222222222222223,
+              "recall_at_k": 0.12222222222222223,
+              "cutoff_tie_count": 1.3125,
+              "paired_win": 0.9916666666666667
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.10054425115116661,
+              "precision_at_k": 0.08611111111111111,
+              "recall_at_k": 0.08611111111111111,
+              "cutoff_tie_count": 1.125,
+              "paired_win": 0.9750000000000001
+            }
+          }
+        },
+        {
+          "scenario": "Vendor × history +12",
+          "eligible": 504,
+          "synthetic_per_trial": 25,
+          "review_budget": 25,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.10786182361226944,
+              "precision_at_k": 0.1,
+              "recall_at_k": 0.1,
+              "cutoff_tie_count": 1.625,
+              "paired_win": 0.92625
+            },
+            "Univariate tail union": {
+              "average_precision": 0.19715853951846357,
+              "precision_at_k": 0.2025,
+              "recall_at_k": 0.2025,
+              "cutoff_tie_count": 2.625,
+              "paired_win": 0.96375
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.25524056179332555,
+              "precision_at_k": 0.2375,
+              "recall_at_k": 0.2375,
+              "cutoff_tie_count": 7.5625,
+              "paired_win": 0.99
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.06028153760623816,
+              "precision_at_k": 0.04,
+              "recall_at_k": 0.04,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.5
+            },
+            "Isolation Forest": {
+              "average_precision": 0.2780083117393997,
+              "precision_at_k": 0.275,
+              "recall_at_k": 0.275,
+              "cutoff_tie_count": 1.125,
+              "paired_win": 1
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.2976354094775543,
+              "precision_at_k": 0.2325,
+              "recall_at_k": 0.2325,
+              "cutoff_tie_count": 1.3125,
+              "paired_win": 1
+            }
+          }
+        },
+        {
+          "scenario": "Amount ×2 and history +4",
+          "eligible": 894,
+          "synthetic_per_trial": 45,
+          "review_budget": 45,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.11123647204593745,
+              "precision_at_k": 0.12916666666666665,
+              "recall_at_k": 0.12916666666666665,
+              "cutoff_tie_count": 1.375,
+              "paired_win": 0.7236111111111111
+            },
+            "Univariate tail union": {
+              "average_precision": 0.09899336175403697,
+              "precision_at_k": 0.08194444444444444,
+              "recall_at_k": 0.08194444444444444,
+              "cutoff_tie_count": 4.625,
+              "paired_win": 0.9381944444444444
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.12975794712234592,
+              "precision_at_k": 0.08472222222222223,
+              "recall_at_k": 0.08472222222222223,
+              "cutoff_tie_count": 10.0625,
+              "paired_win": 0.9951388888888889
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.0879192221480612,
+              "precision_at_k": 0.09166666666666667,
+              "recall_at_k": 0.09166666666666667,
+              "cutoff_tie_count": 1.25,
+              "paired_win": 0.6527777777777778
+            },
+            "Isolation Forest": {
+              "average_precision": 0.11403819019704803,
+              "precision_at_k": 0.14444444444444443,
+              "recall_at_k": 0.14444444444444443,
+              "cutoff_tie_count": 1.3125,
+              "paired_win": 0.9652777777777778
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.11629567749747313,
+              "precision_at_k": 0.09305555555555556,
+              "recall_at_k": 0.09305555555555556,
+              "cutoff_tie_count": 1.6875,
+              "paired_win": 0.9680555555555556
+            }
+          }
+        }
+      ],
+      "macro_average_equal_weight_per_scenario": {
+        "PeerTail experimental": {
+          "average_precision": 0.09619004073749342,
+          "precision_at_k": 0.09715007215007214,
+          "recall_at_k": 0.09715007215007214,
+          "paired_win": 0.7513284632034632
+        },
+        "Univariate tail union": {
+          "average_precision": 0.09866136232785569,
+          "precision_at_k": 0.09761544011544011,
+          "recall_at_k": 0.09761544011544011,
+          "paired_win": 0.783669733044733
+        },
+        "Focused count/window rule": {
+          "average_precision": 0.10422152312623108,
+          "precision_at_k": 0.0889790764790765,
+          "recall_at_k": 0.0889790764790765,
+          "paired_win": 0.7115674603174603
+        },
+        "Absolute amount/budget rule": {
+          "average_precision": 0.08453477700027112,
+          "precision_at_k": 0.08222943722943722,
+          "recall_at_k": 0.08222943722943722,
+          "paired_win": 0.6420229076479076
+        },
+        "Isolation Forest": {
+          "average_precision": 0.10818033247477835,
+          "precision_at_k": 0.12256493506493506,
+          "recall_at_k": 0.12256493506493506,
+          "paired_win": 0.8248151154401154
+        },
+        "Extended Isolation Forest": {
+          "average_precision": 0.11313745380710859,
+          "precision_at_k": 0.09533549783549786,
+          "recall_at_k": 0.09533549783549786,
+          "paired_win": 0.8234397546897548
+        }
+      },
+      "fit_ms": {
+        "PeerTail and simple tail rules": 3.0409,
+        "Isolation Forest": 698.4156,
+        "Extended Isolation Forest with scaler": 1791.2484
+      },
+      "warm_score_ms_for_full_evaluation_batch": {
+        "batch_rows": 1317,
+        "repeats": 5,
+        "PeerTail and simple tail rules": 1.906,
+        "Isolation Forest": 53.3107,
+        "Extended Isolation Forest with scaler": 400.1664
+      }
+    },
+    "tender": {
+      "rows": {
+        "Training": {
+          "count": 1101,
+          "start": "2024-04-02",
+          "end": "2024-12-28"
+        },
+        "Calibration": {
+          "count": 1476,
+          "start": "2025-01-10",
+          "end": "2025-12-27"
+        },
+        "Evaluation": {
+          "count": 516,
+          "start": "2026-01-06",
+          "end": "2026-09-26"
+        }
+      },
+      "per_scenario": [
+        {
+          "scenario": "Budget ×2",
+          "eligible": 516,
+          "synthetic_per_trial": 26,
+          "review_budget": 26,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.1362293026158944,
+              "precision_at_k": 0.14903846153846154,
+              "recall_at_k": 0.14903846153846154,
+              "cutoff_tie_count": 5.125,
+              "paired_win": 0.9555288461538461
+            },
+            "Univariate tail union": {
+              "average_precision": 0.1092028877957269,
+              "precision_at_k": 0.12019230769230768,
+              "recall_at_k": 0.12019230769230768,
+              "cutoff_tie_count": 4.5625,
+              "paired_win": 0.9230769230769231
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.060022826095994394,
+              "precision_at_k": 0.055288461538461536,
+              "recall_at_k": 0.055288461538461536,
+              "cutoff_tie_count": 42,
+              "paired_win": 0.5
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.10714171907420643,
+              "precision_at_k": 0.11057692307692307,
+              "recall_at_k": 0.11057692307692307,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.8413461538461539
+            },
+            "Isolation Forest": {
+              "average_precision": 0.06632690412010464,
+              "precision_at_k": 0.03605769230769231,
+              "recall_at_k": 0.03605769230769231,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.8569711538461539
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.07325083598699501,
+              "precision_at_k": 0.03125,
+              "recall_at_k": 0.03125,
+              "cutoff_tie_count": 1.125,
+              "paired_win": 0.8197115384615384
+            }
+          }
+        },
+        {
+          "scenario": "Budget ×4",
+          "eligible": 516,
+          "synthetic_per_trial": 26,
+          "review_budget": 26,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.25627079501469596,
+              "precision_at_k": 0.24759615384615385,
+              "recall_at_k": 0.24759615384615385,
+              "cutoff_tie_count": 1.8125,
+              "paired_win": 0.9855769230769231
+            },
+            "Univariate tail union": {
+              "average_precision": 0.21167671504153387,
+              "precision_at_k": 0.19951923076923078,
+              "recall_at_k": 0.19951923076923078,
+              "cutoff_tie_count": 5.3125,
+              "paired_win": 0.9723557692307694
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.05861136532708741,
+              "precision_at_k": 0.05528846153846154,
+              "recall_at_k": 0.05528846153846154,
+              "cutoff_tie_count": 42,
+              "paired_win": 0.5
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.22724774596486985,
+              "precision_at_k": 0.19471153846153846,
+              "recall_at_k": 0.19471153846153846,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.8990384615384617
+            },
+            "Isolation Forest": {
+              "average_precision": 0.10225759709656104,
+              "precision_at_k": 0.05528846153846154,
+              "recall_at_k": 0.05528846153846154,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.8978365384615385
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.12485854198363419,
+              "precision_at_k": 0.05048076923076923,
+              "recall_at_k": 0.05048076923076923,
+              "cutoff_tie_count": 1.0625,
+              "paired_win": 0.8569711538461539
+            }
+          }
+        },
+        {
+          "scenario": "Window ÷1.5",
+          "eligible": 516,
+          "synthetic_per_trial": 26,
+          "review_budget": 26,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.4386350835761997,
+              "precision_at_k": 0.43990384615384615,
+              "recall_at_k": 0.43990384615384615,
+              "cutoff_tie_count": 1.0625,
+              "paired_win": 0.953125
+            },
+            "Univariate tail union": {
+              "average_precision": 0.24161449368014007,
+              "precision_at_k": 0.295673076923077,
+              "recall_at_k": 0.295673076923077,
+              "cutoff_tie_count": 10.75,
+              "paired_win": 0.9338942307692308
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.6448406430864431,
+              "precision_at_k": 0.5889423076923077,
+              "recall_at_k": 0.5889423076923077,
+              "cutoff_tie_count": 13.4375,
+              "paired_win": 0.953125
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.06766312189293872,
+              "precision_at_k": 0.060096153846153855,
+              "recall_at_k": 0.060096153846153855,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.5
+            },
+            "Isolation Forest": {
+              "average_precision": 0.0868967416402461,
+              "precision_at_k": 0.026442307692307696,
+              "recall_at_k": 0.026442307692307696,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.9014423076923077
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.11683716450401581,
+              "precision_at_k": 0.026442307692307696,
+              "recall_at_k": 0.026442307692307696,
+              "cutoff_tie_count": 1.1875,
+              "paired_win": 0.9038461538461539
+            }
+          }
+        },
+        {
+          "scenario": "Window ÷2",
+          "eligible": 516,
+          "synthetic_per_trial": 26,
+          "review_budget": 26,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.6324082275716425,
+              "precision_at_k": 0.6009615384615384,
+              "recall_at_k": 0.6009615384615384,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.9459134615384616
+            },
+            "Univariate tail union": {
+              "average_precision": 0.5656372258416625,
+              "precision_at_k": 0.5048076923076923,
+              "recall_at_k": 0.5048076923076923,
+              "cutoff_tie_count": 5.8125,
+              "paired_win": 0.9314903846153846
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.7969269372392591,
+              "precision_at_k": 0.8269230769230769,
+              "recall_at_k": 0.8269230769230769,
+              "cutoff_tie_count": 11.1875,
+              "paired_win": 0.9459134615384616
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.06251566671465036,
+              "precision_at_k": 0.0625,
+              "recall_at_k": 0.0625,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.5
+            },
+            "Isolation Forest": {
+              "average_precision": 0.11763052389781568,
+              "precision_at_k": 0.05048076923076923,
+              "recall_at_k": 0.05048076923076923,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.84375
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.15240150468041225,
+              "precision_at_k": 0.0625,
+              "recall_at_k": 0.0625,
+              "cutoff_tie_count": 1.25,
+              "paired_win": 0.8557692307692308
+            }
+          }
+        },
+        {
+          "scenario": "Budget ×2 and window ÷2",
+          "eligible": 516,
+          "synthetic_per_trial": 26,
+          "review_budget": 26,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.8074464137517421,
+              "precision_at_k": 0.7163461538461539,
+              "recall_at_k": 0.7163461538461539,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.9987980769230769
+            },
+            "Univariate tail union": {
+              "average_precision": 0.5774851816290493,
+              "precision_at_k": 0.4807692307692308,
+              "recall_at_k": 0.4807692307692308,
+              "cutoff_tie_count": 4.625,
+              "paired_win": 0.9987980769230769
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.8043285199892959,
+              "precision_at_k": 0.8245192307692308,
+              "recall_at_k": 0.8245192307692308,
+              "cutoff_tie_count": 11.5625,
+              "paired_win": 0.9567307692307692
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.10882283717595131,
+              "precision_at_k": 0.11538461538461539,
+              "recall_at_k": 0.11538461538461539,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.8629807692307693
+            },
+            "Isolation Forest": {
+              "average_precision": 0.1291167630521185,
+              "precision_at_k": 0.04086538461538462,
+              "recall_at_k": 0.04086538461538462,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.8653846153846153
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.16645313594363723,
+              "precision_at_k": 0.05048076923076924,
+              "recall_at_k": 0.05048076923076924,
+              "cutoff_tie_count": 1.4375,
+              "paired_win": 0.889423076923077
+            }
+          }
+        },
+        {
+          "scenario": "Budget ×4 and window ÷2",
+          "eligible": 516,
+          "synthetic_per_trial": 26,
+          "review_budget": 26,
+          "scores": {
+            "PeerTail experimental": {
+              "average_precision": 0.869498803536538,
+              "precision_at_k": 0.7788461538461539,
+              "recall_at_k": 0.7788461538461539,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.9987980769230769
+            },
+            "Univariate tail union": {
+              "average_precision": 0.5874214671939639,
+              "precision_at_k": 0.4951923076923077,
+              "recall_at_k": 0.4951923076923077,
+              "cutoff_tie_count": 4.125,
+              "paired_win": 0.9951923076923077
+            },
+            "Focused count/window rule": {
+              "average_precision": 0.8021799114970193,
+              "precision_at_k": 0.8197115384615384,
+              "recall_at_k": 0.8197115384615384,
+              "cutoff_tie_count": 12.125,
+              "paired_win": 0.9519230769230769
+            },
+            "Absolute amount/budget rule": {
+              "average_precision": 0.2103902789324386,
+              "precision_at_k": 0.18990384615384617,
+              "recall_at_k": 0.18990384615384617,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.9038461538461539
+            },
+            "Isolation Forest": {
+              "average_precision": 0.15000324577195834,
+              "precision_at_k": 0.04807692307692308,
+              "recall_at_k": 0.04807692307692308,
+              "cutoff_tie_count": 1,
+              "paired_win": 0.8918269230769231
+            },
+            "Extended Isolation Forest": {
+              "average_precision": 0.18864445524953294,
+              "precision_at_k": 0.043269230769230775,
+              "recall_at_k": 0.043269230769230775,
+              "cutoff_tie_count": 1.125,
+              "paired_win": 0.9423076923076923
+            }
+          }
+        }
+      ],
+      "macro_average_equal_weight_per_scenario": {
+        "PeerTail experimental": {
+          "average_precision": 0.5234147710111188,
+          "precision_at_k": 0.48878205128205127,
+          "recall_at_k": 0.48878205128205127,
+          "paired_win": 0.9729567307692307
+        },
+        "Univariate tail union": {
+          "average_precision": 0.38217299519701275,
+          "precision_at_k": 0.3493589743589744,
+          "recall_at_k": 0.3493589743589744,
+          "paired_win": 0.9591346153846154
+        },
+        "Focused count/window rule": {
+          "average_precision": 0.52781836720585,
+          "precision_at_k": 0.5284455128205128,
+          "recall_at_k": 0.5284455128205128,
+          "paired_win": 0.8012820512820512
+        },
+        "Absolute amount/budget rule": {
+          "average_precision": 0.13063022829250923,
+          "precision_at_k": 0.12219551282051283,
+          "recall_at_k": 0.12219551282051283,
+          "paired_win": 0.751201923076923
+        },
+        "Isolation Forest": {
+          "average_precision": 0.10870529592980072,
+          "precision_at_k": 0.04286858974358975,
+          "recall_at_k": 0.04286858974358975,
+          "paired_win": 0.876201923076923
+        },
+        "Extended Isolation Forest": {
+          "average_precision": 0.1370742730580379,
+          "precision_at_k": 0.044070512820512824,
+          "recall_at_k": 0.044070512820512824,
+          "paired_win": 0.8780048076923078
+        }
+      },
+      "fit_ms": {
+        "PeerTail and simple tail rules": 1.0505,
+        "Isolation Forest": 360.5667,
+        "Extended Isolation Forest with scaler": 1667.4658
+      },
+      "warm_score_ms_for_full_evaluation_batch": {
+        "batch_rows": 516,
+        "repeats": 5,
+        "PeerTail and simple tail rules": 0.4771,
+        "Isolation Forest": 27.8575,
+        "Extended Isolation Forest with scaler": 463.5766
+      }
+    }
+  }
+}

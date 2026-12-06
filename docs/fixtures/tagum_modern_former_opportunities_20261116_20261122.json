@@ -1,0 +1,350 @@
+{
+  "schema_version": 1,
+  "purpose": "Bounded public bulletin observation for source-routing and intake tests. Not a national feed, model training set, evaluation judgments, or evidence of wrongdoing.",
+  "source_system": "mPhilGEPS",
+  "source_page": "https://philgeps.gov.ph/Indexes/getFormerOpportunities",
+  "observed_at_minute": "2026-12-06T19:29+08:00",
+  "time_zone": "Asia/Manila",
+  "query": {
+    "agency_name": "CITY OF TAGUM",
+    "publish_date_from": "16-Nov-2026",
+    "publish_date_to": "22-Nov-2026",
+    "other_filters": "blank"
+  },
+  "coverage": "All 28 distinct displayed rows of this filtered Former Opportunities response. A general View More link remained, with no verified total across the two procurement systems. No claim of completeness for city procurement, other statuses, or other source systems. Rows reflect the retrieval date, not historical publication-day versions. Titles and dates transcribed as displayed, including typos.",
+  "row_count": 28,
+  "detail_pages_individually_checked": [
+    "143437"
+  ],
+  "unblinded_exclusions": [
+    "143437"
+  ],
+  "rows": [
+    {
+      "notice_reference": "143437",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/143437",
+      "notice_title": "Repair and Maintenance-Machinery and Equipment for the Operationalization of CEO-Electrical fo various Aircon Installation",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "18-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "143448",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/143448",
+      "notice_title": "For Development of Creek (Magugpo Creek) at Rotary Park, Brgy. Magugpo Poblacion, Tagum City",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "18-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "143457",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/143457",
+      "notice_title": "REPAIRS AND MAINTENANCE FOR ELECTRIFICATION, POWER AND ENERGY STRUCTURE FOR THE USE OF CEO - Electrical Installation and Maintenance Division",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "18-Nov-2026",
+      "portal_closing": "01-Dec-2026 08:30 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "143462",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/143462",
+      "notice_title": "For the Concreting of Sidewalks/Pathways at Bello Compound, Prk. 1-D Acosta, Brgy. Apokon, Tagum City",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "18-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "143469",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/143469",
+      "notice_title": "For the Operationalization of CEO-Electrical for Project Dagitabnon",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "18-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "147606",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/147606",
+      "notice_title": "Agricultural and Marine Supplies for the use of City Agriculture for Rice Production Support Program - For Consumption",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "19-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "147669",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/147669",
+      "notice_title": "Agricultural and Marine Supplies for the Operationalization of City Agriculture for Rice Production Support Program - For Distribution",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "19-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "147779",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/147779",
+      "notice_title": "ANIMAL PRODUCTION PROGRAM BREEDING STOCK - GOAT FOR OPERATIONALIZATION OF CITY VETERINARIANS OFFICE",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "20-Nov-2026",
+      "portal_closing": "23-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "147954",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/147954",
+      "notice_title": "For the use of Food Subsidy of Tagum City Police Station Personnel on December 2026 at Tagum City - For Distribution",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "19-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "147962",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/147962",
+      "notice_title": "For the use of CMO-GAD for Year-End General Assembly and Rice Distribution for Peacekeepers & Tanod on November - December 2026 - For Donations",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "19-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "147979",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/147979",
+      "notice_title": "For the Operationalization of CEEO Administrative and Support Services",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "19-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "149608",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/149608",
+      "notice_title": "Other Machinery and Equipment For the Operationalization of CDRRMO",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "20-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "149777",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/149777",
+      "notice_title": "FOOD SUPPLY (RICE) FOR OPERATIONALIZATION OF CMO-GAD",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "20-Nov-2026",
+      "portal_closing": "23-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "151169",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/151169",
+      "notice_title": "VARIOUS MATERIALS & SUPPLIES FOR THE USE OF CMO-GAD FOR NATIONAL CHILDREN'S MONTH CELEBRATION",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "20-Nov-2026",
+      "portal_closing": "23-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "151302",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/151302",
+      "notice_title": "VARIOUS FOOD SUPPLIES & KITCHENWARE FOR ESTUDYANTENG NEGOSYANTE 2026 UNDER CMO-EDUCATION DEVELOPMENT DIVISION",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "20-Nov-2026",
+      "portal_closing": "23-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "152416",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/152416",
+      "notice_title": "VARIOUS MATERIALS & SUPPLIES FOR OPERATIONALIZATION OF CMO-EDUCATION FOR PUBLIC SHS IN BUSAON INTEGRATED SCHOOL FOR K-12 SUPPORT PROGRAM",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "21-Nov-2026",
+      "portal_closing": "24-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "152449",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/152449",
+      "notice_title": "MEALS FOR THE USE OF CMO-GAD FOR PROJECT HANDOG SAYA: PROVISION OF GIFTS AND ESSENTIAL ITEMS FOR CHILDREN",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "21-Nov-2026",
+      "portal_closing": "24-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "152480",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/152480",
+      "notice_title": "VARIOUS MATERIALS & SUPPLIES FOR OPERATIONALIZATION OF CMO-EDUCATION FOR THE PUBLIC SHS IN TAGUM NATIONAL HIGH SCHOOL FOR K-12 SUPPORT PROGRAM",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "21-Nov-2026",
+      "portal_closing": "24-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "152504",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/152504",
+      "notice_title": "FOOD SIPPLIES FOR OPERATIONALIZATION OF CMO-EDUCATION FOR K-12 SUPPORT PROGRAM FOR SCHOOL HANAS 2026 FOR LA FILIPINA NATIONAL HIGH SCHOOL",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "21-Nov-2026",
+      "portal_closing": "24-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "153466",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/153466",
+      "notice_title": "FOOD SUPPLIES FOR OPERATIONALIZATION OF CMO-EDUCATION FOR K-12 SUPPORT PROGRAM FOR SCHOOL HANAS 2026 LA FILIPINA NATIONAL HIGH SCHOOL",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "21-Nov-2026",
+      "portal_closing": "24-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "153551",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/153551",
+      "notice_title": "MEALS FOR INTERNALLY DISPLACED PERSON (IDPs) DURING THE FIRST DAY OF EVACUATION DUE TO MAN-MADE & NATURAL EMERGENCIES - DISASTER & CALAMITIES",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "21-Nov-2026",
+      "portal_closing": "24-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "153855",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/153855",
+      "notice_title": "OFFICE EQUIPMENT FOR THE USE OF CPECDO, CITY ENGINEERING, SP-SECRETARIAT & CMO-GAD",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "21-Nov-2026",
+      "portal_closing": "24-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "154752",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/154752",
+      "notice_title": "For the Operationalization of CMO-Education for K to 12 Support Program for School Hanas 2026 for La Filipina National High School for the month of December 2026 in Tagum City - For Distribution",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "22-Nov-2026",
+      "portal_closing": "01-Dec-2026 05:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "154789",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/154789",
+      "notice_title": "Repair and Maintenance Structures - Repair of Epark Comfort Room",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "22-Nov-2026",
+      "portal_closing": "25-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "154801",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/154801",
+      "notice_title": "Repairs and Maintenance for the Operationalization of CEO - Motorpool Division Machinery Equipment and (Heavy Equipment) For DT-139,BT-107",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "22-Nov-2026",
+      "portal_closing": "25-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "154812",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/154812",
+      "notice_title": "Agricultural and Marine Supplies for the use of City Agriculture for Corn Production, Processing and Marketing Support Program - For Distribution",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "22-Nov-2026",
+      "portal_closing": "25-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "154824",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/154824",
+      "notice_title": "Agricultural and Marine Supplies for the use of City Agriculture for Corn Production, Processing and Marketing Support Program - For Consumption",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "22-Nov-2026",
+      "portal_closing": "25-Nov-2026 10:00 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "154946",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/154946",
+      "notice_title": "BOOKS FOR OPERATIONALIZATION OF CMO - CITY EDUCATION DEVELOPMENT DIVISION",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "22-Nov-2026",
+      "portal_closing": "25-Nov-2026 10:00 AM",
+      "status": "Closed"
+    }
+  ],
+  "amendment_example": {
+    "notice_reference": "143437",
+    "purpose": "Publicly inspected source-semantics regression fixture only; exclude from blinded evaluations.",
+    "control_number_raw": "100261002652",
+    "pr_number_in_notice": "100-26-10-02652",
+    "abc_php": "554400.00",
+    "lot_type": "Single Lot",
+    "original_bid_forms_available_until": "2026-11-27T17:00:00+08:00",
+    "original_submission_deadline": "2026-12-01T08:30:00+08:00",
+    "original_opening": "2026-12-01T09:00:00+08:00",
+    "amendment_source": "https://philgeps.gov.ph/Indexes/tender_corr_details/143437",
+    "supplement_number": 1,
+    "supplement_status": "Approved",
+    "supplement_document_publication": "2026-11-19T19:20:00+08:00",
+    "amended_submission_deadline": "2026-12-01T17:00:00+08:00",
+    "amended_opening": "2026-12-02T09:00:00+08:00",
+    "distinction": "The current portal closing matches the revised submission deadline in this notice; it does not establish the value known on the original publication date or a universal mapping."
+  }
+}

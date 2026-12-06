@@ -73,6 +73,27 @@ class ReviewAppTests(unittest.TestCase):
         self.assertEqual(self.start["snapshot_id"], self.snapshot)
         self.assertEqual(self.start["entries"], [])
 
+    def test_dashboard_negotiates_compression_without_changing_the_page(self):
+        from gzip import decompress
+
+        original = self.client.get("/")
+        zipped = self.client.get("/", headers={"Accept-Encoding": "gzip, br"})
+        self.assertEqual(zipped.headers.get("Content-Encoding"), "gzip")
+        self.assertIn("Accept-Encoding", zipped.headers["Vary"])
+        self.assertEqual(zipped.headers["Cache-Control"], "no-store")
+        self.assertEqual(decompress(zipped.data), original.data)
+        self.assertLess(len(zipped.data), len(original.data))
+        disabled = self.client.get("/", headers={"Accept-Encoding": "gzip;q=0, *;q=0.5"})
+        self.assertNotIn("Content-Encoding", disabled.headers)
+        self.assertEqual(disabled.data, original.data)
+        preferred_identity = self.client.get("/", headers={"Accept-Encoding": "identity;q=1, gzip;q=0.4"})
+        self.assertEqual(preferred_identity.data, original.data)
+        head = self.client.head("/", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(head.data, b"")
+        self.assertEqual(head.headers.get("Content-Length"), str(len(zipped.data)))
+        no_api_change = self.client.get("/api/health", headers={"Accept-Encoding": "gzip"})
+        self.assertNotIn("Content-Encoding", no_api_change.headers)
+
     def test_review_upserts_persist_across_app_instances(self):
         award = self.reviewed_case()
         tender = self.reviewed_case(self.tender_key)

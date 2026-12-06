@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "purpose": "Second bounded public bulletin observation for coverage, routing and source-availability workflow checks. Not a national feed, historical input snapshot, evaluation labels or findings.",
+  "source_system": "mPhilGEPS",
+  "source_page": "https://philgeps.gov.ph/Indexes/getFormerOpportunities",
+  "observed_at_minute": "2026-12-06T20:53+08:00",
+  "time_zone": "Asia/Manila",
+  "query": {
+    "agency_name": "CITY OF TAGUM",
+    "publish_date_from": "23-Nov-2026",
+    "publish_date_to": "29-Nov-2026",
+    "other_filters": "blank"
+  },
+  "window_rationale": "A fixed seven-calendar-day window immediately after the 16–22 November snapshot, with no overlap.",
+  "coverage": "All 11 distinct displayed rows of this filtered Former Opportunities response, confirmed on returning to the query. It lists nine Closed and two Failed portal statuses. A portal status is not a review disposition. A generic View More link opens a different listing and drops these filters; the expanded listing has no buyer-name filter. No claim of completeness for the city, cross-system coverage, other portal statuses, later closure, or original-day inputs. Titles copied as displayed, including typos.",
+  "listing_navigation": {
+    "displayed_count": 11,
+    "official_reference_links_observed": 11,
+    "filtered_total_reported": false,
+    "view_more_url": "https://philgeps.gov.ph/Indexes/viewMoreFormerTenders",
+    "carries_query": false,
+    "note": "The link opened a nationwide list with blank date filters and separate pagination, then returning restored the 11 buyer-filtered rows. The nationwide count is not a count of Tagum cases."
+  },
+  "row_count": 11,
+  "detail_pages_individually_checked": [
+    "161873"
+  ],
+  "unblinded_exclusions": [
+    "161873"
+  ],
+  "rows": [
+    {
+      "notice_reference": "161858",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161858",
+      "notice_title": "Semi-Expendable Machinery and Equipment Expenses FOR THE USE OF CPESCDO (FOR DISTRIBUTION)",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Failed"
+    },
+    {
+      "notice_reference": "161873",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161873",
+      "notice_title": "Gift Packs for the use of CMO-GAD- Project Handog Saya: Provision of Gifts and Essential Items for Children om December 1-6, 2026. For Donations",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "161889",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161889",
+      "notice_title": "For the use of TCYSDO for Batang Pinoy 2026 at Bacolod City",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "161909",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161909",
+      "notice_title": "For the Operationalization of City Sports Development Division on December 2026 at Tagum City - For Donations",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "161932",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161932",
+      "notice_title": "For the Operationalization of ATIMAN Program - Procurement of Equipment on December 1, 2026 at Tagum City - For Consumption",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "161953",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161953",
+      "notice_title": "Food Packs for the use of CMO-GAD - Assistance to Underprivileged Individuals on December 14-22, 2026. For Donations",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Failed"
+    },
+    {
+      "notice_reference": "162088",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/162088",
+      "notice_title": "Consumables for K-12 PROGRAM- DONATIONS- Donation, for the use og Tagum National Trade School under CMO- education for the month of December 2026 - For Distribution.",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "162144",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/162144",
+      "notice_title": "Semi-Expendable Machinery and Equipment for the used of Public SHS in tagum City under CMO- Education - For Distribution",
+      "procurement_mode": "Competitive Bidding (Public Bidding)",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "02-Dec-2026 08:30 AM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "162205",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/162205",
+      "notice_title": "MEDICAL SUPPLIES FOR OPERATIONALIZATION OF CITY VETERINARY OFFICE FOR ANIMAL PRODUCTION PROGRAM - GOAT PRODUCTION LIVELIHOOD PROGRAM",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "01-Dec-2026 03:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "162255",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/162255",
+      "notice_title": "REPAIR & MAINTENANCE - MACHINERY & EQUIPMENT",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "25-Nov-2026",
+      "portal_closing": "01-Dec-2026 03:00 PM",
+      "status": "Closed"
+    },
+    {
+      "notice_reference": "165419",
+      "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/165419",
+      "notice_title": "INSTRUCTIONAL MATERIALS FOR OPERATIONALIZATION OF TAGUM CITY TRADE SCHOOL FOR DRESSMAKING NCII TESDA SPECIAL TRAINING FOR EMPLOYMENT PROGRAM (STEP) BATCH 1 & 2",
+      "procurement_mode": "Small Value Procurement",
+      "classification": "Goods",
+      "agency_name": "CITY OF TAGUM DAVAO DEL NORTE",
+      "publish_date": "26-Nov-2026",
+      "portal_closing": "01-Dec-2026 03:00 PM",
+      "status": "Closed"
+    }
+  ],
+  "detail_route_example": {
+    "notice_reference": "161873",
+    "purpose": "Individually inspected training example. Exclude this case from blinded comparisons. The other ten individual detail pages were not inspected.",
+    "detail_url": "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/161873",
+    "source_sections": [
+      "Bid Notice Details",
+      "Invitation to Bid",
+      "Schedule of activity"
+    ],
+    "buyer_as_printed": "CITY OF TAGUM DAVAO DEL NORTE",
+    "detail_status": "Closed",
+    "detail_published": "2026-11-25T00:00:00+08:00",
+    "detail_portal_close": "2026-12-02T08:30:00+08:00",
+    "invitation_submission_as_displayed": "2026-12-01T17:00:00+08:00",
+    "invitation_opening_as_displayed": "2026-12-02T09:00:00+08:00",
+    "displayed_bid_supplement_count": 0,
+    "detail_listing_comparison": "Detail reference, buyer, publication date, portal close and status agree with the bulletin as observed. The displayed portal close differs from both submission and opening in the embedded invitation. A displayed supplement count of zero does not prove no other evidence or version exists. These are separate published observations; the operative deadline and original-day state were not adjudicated."
+  }
+}

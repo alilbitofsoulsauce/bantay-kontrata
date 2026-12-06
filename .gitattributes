@@ -1,0 +1,3 @@
+# These exact bytes are checked by the bulletin intake and worksheet tests.
+/docs/fixtures/*.json text eol=lf
+/docs/fixtures/*.csv text eol=lf

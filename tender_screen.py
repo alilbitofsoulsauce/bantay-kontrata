@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from screen import MIN_PEERS, compare_stress_scenarios, evaluate, fit_screen
+from screen import MIN_PEERS, compare_stress_scenarios, evaluate, fit_screen, strict_prior_window
 
 TENDER_FEATURES = {
     "budget_log_ratio": "Budget vs. recent peers",
@@ -25,14 +25,34 @@ def comparable_mode(value):
     return mode
 
 
+def tender_prior_context(budgets, windows, modes, classes, mode, classification, start, end):
+    """Shared historical cohort definitions for both batch and live tenders."""
+    if start == end:
+        return None
+    by_mode = modes[start:end] == mode
+    by_class = classes[start:end] == classification
+    both = by_mode & by_class
+    enough_mode = np.count_nonzero(by_mode) >= MIN_PEERS
+    enough_both = np.count_nonzero(both) >= MIN_PEERS
+    budget_mask = both if enough_both else by_mode if enough_mode else slice(None)
+    window_mask = by_mode if enough_mode else slice(None)
+    return {
+        "budget_peer_median_php": float(np.median(budgets[start:end][budget_mask])),
+        "window_peer_median_days": float(np.median(windows[start:end][window_mask])),
+        "budget_peer_group": "Same mode and classification" if enough_both else "Same mode" if enough_mode else "All city tenders",
+        "window_peer_group": "Same mode" if enough_mode else "All city tenders",
+        "prior_mode_share": float(100 * by_mode.mean()),
+        "prior_class_share": float(100 * by_class.mean()),
+    }
+
+
 def tender_features(tenders):
     frame = tenders.copy()
     frame["published_day"] = pd.to_datetime(frame.published_date, format="%Y-%m-%d")
     frame = frame.sort_values(["published_day", "bid_reference"], ignore_index=True)
     frame["mode_group"] = frame.procurement_mode.map(comparable_mode)
     day = frame.published_day.to_numpy(dtype="datetime64[D]")
-    start = np.searchsorted(day, day - np.timedelta64(365, "D"), side="left")
-    end = np.searchsorted(day, day, side="left")
+    start, end = strict_prior_window(day, day, 365)
     mode = frame.mode_group.to_numpy()
     tender_class = frame.classification.to_numpy()
     budget = frame.approved_budget_php.to_numpy(dtype=float)
@@ -45,24 +65,17 @@ def tender_features(tenders):
     budget_context = np.full(n, "Insufficient history", dtype=object)
     window_context = np.full(n, "Insufficient history", dtype=object)
     for i, (first, last) in enumerate(zip(start, end)):
-        if first == last:
+        context = tender_prior_context(budget, window, mode, tender_class, mode[i], tender_class[i], first, last)
+        if context is None:
             continue
-        by_mode = mode[first:last] == mode[i]
-        by_class = tender_class[first:last] == tender_class[i]
-        both = by_mode & by_class
-        mode_share[i] = 100 * by_mode.mean()
-        class_share[i] = 100 * by_class.mean()
-        enough_mode = np.count_nonzero(by_mode) >= MIN_PEERS
-        enough_both = np.count_nonzero(both) >= MIN_PEERS
-        mask = both if enough_both else by_mode if enough_mode else slice(None)
-        budget_baseline[i] = np.median(budget[first:last][mask])
-        budget_context[i] = (
-            "Same mode and classification" if enough_both else "Same mode" if enough_mode else "All city tenders"
-        )
-        window_mask = by_mode if enough_mode else slice(None)
-        window_baseline[i] = np.median(window[first:last][window_mask])
-        window_context[i] = "Same mode" if enough_mode else "All city tenders"
+        budget_baseline[i] = context["budget_peer_median_php"]
+        window_baseline[i] = context["window_peer_median_days"]
+        budget_context[i] = context["budget_peer_group"]
+        window_context[i] = context["window_peer_group"]
+        mode_share[i] = context["prior_mode_share"]
+        class_share[i] = context["prior_class_share"]
 
+    frame["prior_tender_count"] = end - start
     frame["budget_peer_median_php"] = budget_baseline
     frame["window_peer_median_days"] = window_baseline
     frame["budget_peer_group"] = budget_context

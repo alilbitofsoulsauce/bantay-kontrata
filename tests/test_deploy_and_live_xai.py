@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD = ROOT / "review" / "Bantay_Kontrata_Dashboard.html"
 SCHEMA = "bantay-kontrata-tagum-reviews-v1"
-TOKEN_ERROR = "Enter the team review access token in Saved reviews to save changes."
+TOKEN_ERROR = "Enter the team review access token in Saved reviews to access reviews."
 
 
 class FakeXAIEngine:
@@ -240,6 +240,7 @@ class DeployAndLiveXAITests(unittest.TestCase):
                 "BANTAY_DASHBOARD_PATH": str(DASHBOARD),
                 "BANTAY_TRUSTED_HOSTS": "*",
                 "BANTAY_TRUSTED_PROXY": "true",
+                "BANTAY_REVIEW_TOKEN": "synthetic-cloud-review-token",
             },
             clear=False,
         ):
@@ -250,6 +251,7 @@ class DeployAndLiveXAITests(unittest.TestCase):
             "X-Forwarded-Proto": "https",
             "X-Forwarded-Host": "bantay-tagum.onrender.com",
             "Origin": "https://bantay-tagum.onrender.com",
+            "X-Review-Token": "synthetic-cloud-review-token",
         }
         ok_resp = wildcard_client.put(
             "/api/reviews",
@@ -317,11 +319,17 @@ class DeployAndLiveXAITests(unittest.TestCase):
                 xai_engine=self.fake_engine,
             ).test_client()
 
-        # Public read still succeeds without token
-        self.assertEqual(
-            client.get("/api/reviews", query_string={"snapshot_id": self.snapshot}).status_code,
-            200,
-        )
+        for path in ("/api/reviews", "/api/reviews/history"):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    client.get(path, query_string={"snapshot_id": self.snapshot}).status_code,
+                    401,
+                )
+                self.assertEqual(
+                    client.get(path, query_string={"snapshot_id": self.snapshot},
+                        headers={"X-Review-Token": secret}).status_code,
+                    200,
+                )
 
         payload = {
             "schema": SCHEMA,

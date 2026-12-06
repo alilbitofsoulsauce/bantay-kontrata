@@ -1,0 +1,67 @@
+name: Validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: "3.12.16"
+          # CPython 3.12.10 is the last upstream Windows binary release.
+          - os: windows-2025
+            python: "3.12.10"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: x64
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "24.23.0"
+          package-manager-cache: false
+      - run: node --version
+      - name: Install locked wheels
+        run: python -I -m pip --isolated --disable-pip-version-check install --no-compile --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-validation.lock
+      - run: python -I -m pip --isolated --disable-pip-version-check check
+      - run: python tools/validate_project.py test
+
+  rebuild:
+    name: Isolated dashboard rebuild
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12.16"
+          architecture: x64
+      - name: Install locked wheels
+        run: python -I -m pip --isolated --disable-pip-version-check install --no-compile --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-validation.lock
+      - run: python tools/validate_project.py rebuild
+
+  evidence-cli:
+    name: Offline Rust evidence CLI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --manifest-path tools/evidence-cli/Cargo.toml

@@ -5,7 +5,6 @@ from collections import Counter
 import csv
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from hashlib import file_digest
 import json
 from pathlib import Path
 import re
@@ -16,6 +15,11 @@ from urllib.parse import urlparse
 import pandas as pd
 
 from integration import BUYER, ROOT, TENDER_LOOKUP, build_integrated_data, read_csv
+from source_observations import (
+    DISAGREEMENTS_FILE, EXCLUSIONS_FILE, OBSERVATIONS_FILE, SOURCE_FIELDS,
+    disagreement_records, edition_key, load_observations, sha256, stage_curated_assets,
+    utc_now, write_json, write_observations,
+)
 
 
 COLUMNS = {
@@ -117,6 +121,7 @@ def date_from_source(raw):
 
 def normalized_fields(raw):
     normalized = raw.map(clean)
+    normalized["buyer"] = normalized.buyer.str.upper()
     for field in ("bid_reference", "award_reference"):
         normalized[field] = normalized[field].map(number_id)
     for field in ("approved_budget_php", "contract_amount_php"):
@@ -156,21 +161,25 @@ SNAPSHOT_INPUTS = ("tagum_awards.csv", "tagum_barangays.geojson", "tagum_dpwh.cs
 
 def source_release(path, quarter, source_page):
     """Read only the verified buyer's rows, retaining their source record numbers."""
-    with path.open("rb") as handle:
-        digest = file_digest(handle, "sha256").hexdigest()
+    before = path.stat()
+    digest = sha256(path)
     with path.open(encoding="utf-8-sig", errors="surrogateescape", newline="") as source:
         first = source.readline()
         delimiter = "\t" if first.count("\t") > first.count(",") else ","
         source.seek(0)
-        reader = csv.reader(source, delimiter=delimiter)
+        reader = csv.reader(source, delimiter=delimiter, strict=True)
         header = next(reader, [])
+        if len(set(header)) != len(header):
+            raise ValueError(f"{quarter} has repeated column names.")
         positions = []
+        unavailable_columns = []
         for field in COLUMNS:
             source_field = field if field in header else HEADER_ALIASES.get(field)
             if source_field in header:
                 positions.append(header.index(source_field))
             elif field in OPTIONAL_COLUMNS:
                 positions.append(None)
+                unavailable_columns.append(COLUMNS[field])
             else:
                 raise ValueError(f"{quarter} is missing a required column: {field}.")
         buyer_index = positions[0]
@@ -185,7 +194,7 @@ def source_release(path, quarter, source_page):
                 continue
             if record[buyer_index].strip().upper() != BUYER:
                 continue
-            cells = [record[j].strip() if j is not None else "" for j in positions]
+            cells = [record[j] if j is not None else "" for j in positions]
             for i, value in enumerate(cells):
                 if INVALID_UTF8.search(value):
                     stats["tagum_cells_with_windows_encoding_fallback"] += 1
@@ -193,35 +202,124 @@ def source_release(path, quarter, source_page):
                         lambda match: match[0].encode("utf-8", "surrogateescape").decode("cp1252", errors="replace"),
                         value,
                     )
-            rows.append([quarter, str(record_number), *cells])
+            rows.append([quarter, digest, str(record_number), *cells])
+    after = path.stat()
+    if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+        after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns,
+    ):
+        raise ValueError(f"{quarter} input changed during import. Download a stable copy and retry.")
     if not rows:
         raise ValueError(f"{quarter} contains no records for {BUYER}. Check the downloaded release.")
-    columns = ["source_release", "source_record_number", *COLUMNS.values()]
+    columns = [*SOURCE_FIELDS, *COLUMNS.values()]
     stats["tagum_line_item_rows"] = len(rows)
     metadata = {
         "release": quarter, "filename": path.name, "download_page": source_page,
-        "source_sha256": digest, "source_bytes": path.stat().st_size, "raw_field_count": len(header),
+        "source_sha256": digest, "source_bytes": after.st_size, "raw_field_count": len(header),
+        "observed_at": utc_now(), "source_published_at": None, "value_origin": "decoded_source_cells",
+        "unavailable_optional_fields": unavailable_columns,
         "character_encoding": "UTF-8 with Windows-1252 fallback for invalid UTF-8 bytes in selected cells",
         "column_separator": "tab" if delimiter == "\t" else "comma", "count": dict(stats),
     }
     return pd.DataFrame(rows, columns=columns), metadata
 
 
+TENDER_REQUIRED = ("published_date", "closing_date", "approved_budget_php", "procurement_mode", "classification")
+AWARD_REQUIRED = ("award_date", "contract_amount_php", "awardee")
+TENDER_FILE = "tagum_philgeps_tenders.csv"
+AWARD_FILE = "tagum_philgeps_awards.csv"
+
+
+def segregate(raw, ready, fields, key, required, date_field, case_kind):
+    """Keep old records out of scope; retain and identify anything unsafe to score."""
+    summary = summarize(ready.drop_duplicates(["source_release", *COLUMNS.values()]), key, fields)
+    invalid_by_id = {}
+    for field in required:
+        invalid = raw[field].map(clean).ne("") & ready[field].eq("")
+        invalid_by_id[field] = set(ready.loc[invalid, key])
+    dated = set(ready.loc[ready[date_field].ne(""), key])
+    recent = set(ready.loc[ready[date_field].ge(COVERAGE_START), key])
+    excluded = []
+    kept = []
+    for row in summary.to_dict("records"):
+        identifier = row[key]
+        if identifier in dated and identifier not in recent and identifier not in invalid_by_id[date_field]:
+            continue
+        conflicts = set(row["fields_with_conflicting_values"].split("|"))
+        reasons = {}
+        for field in required:
+            if field in conflicts:
+                reasons[field] = "unresolved_disagreement"
+            elif identifier in invalid_by_id[field]:
+                reasons[field] = "invalid_source_value"
+            elif not row[field]:
+                reasons[field] = "not_observed_in_extract"
+        if case_kind == "tender" and not reasons and row["closing_date"] <= row["published_date"]:
+            reasons["closing_date"] = "non_positive_notice_window"
+        if reasons:
+            excluded.append({
+                "case_id": f"philgeps:{case_kind}:{identifier}",
+                "official_reference": identifier,
+                "kind": case_kind,
+                "reasons": reasons,
+            })
+        else:
+            kept.append(identifier)
+    return summary.loc[summary[key].isin(kept)].copy(), excluded
+
+
 def identifier_tables(line_items):
     ready = normalized_fields(line_items)
-    tenders = summarize(ready, "bid_reference", TENDER_FIELDS)
-    scoring_fields = {"published_date", "closing_date", "approved_budget_php", "procurement_mode", "classification"}
-    conflict = tenders.fields_with_conflicting_values.map(lambda fields: bool(set(fields.split("|")) & scoring_fields))
-    if conflict.any():
-        examples = ", ".join(tenders.loc[conflict, "bid_reference"].head(6))
-        raise ValueError(f"Resolve conflicting scoring fields in {int(conflict.sum())} tenders. Bid IDs include {examples}.")
-    tenders = tenders.loc[tenders.published_date.ge(COVERAGE_START)].copy()
-    if tenders[["procurement_mode", "classification"]].eq("").any().any():
-        raise ValueError("A tender with a published bid ID and date is missing its mode or classification.")
+    tenders, excluded_tenders = segregate(
+        line_items, ready, TENDER_FIELDS, "bid_reference", TENDER_REQUIRED, "published_date", "tender",
+    )
     tenders["official_notice_link"] = TENDER_LOOKUP + tenders.bid_reference
-    awards = summarize(ready, "award_reference", AWARD_FIELDS)
-    awards = awards.loc[awards.award_date.ge(COVERAGE_START) & awards.contract_amount_php.ne("")].copy()
-    return tenders, awards
+    awards, excluded_awards = segregate(
+        line_items, ready, AWARD_FIELDS, "award_reference", AWARD_REQUIRED, "award_date", "award",
+    )
+    available = set(tenders.bid_reference)
+    withheld_awards = {item["official_reference"] for item in excluded_awards}
+    bidrefs_by_award = {
+        identifier: sorted(set(group.bid_reference) - {""})
+        for identifier, group in ready.loc[ready.award_reference.ne("")].groupby("award_reference", sort=True)
+    }
+    incomplete = {
+        reference
+        for identifier in withheld_awards for reference in bidrefs_by_award.get(identifier, [])
+        if reference in available
+    }
+    observed_ref = line_items.bid_reference.map(clean)
+    invalid_ref = ~observed_ref.isin(("", "0")) & ready.bid_reference.eq("")
+    invalid_link_awards = set(ready.loc[invalid_ref, "award_reference"])
+    unavailable_links = []
+    for row in awards.itertuples():
+        candidates = bidrefs_by_award[row.award_reference]
+        if len(candidates) > 1:
+            status = "unresolved_disagreement"
+        elif row.award_reference in invalid_link_awards:
+            status = "invalid_source_value"
+        elif candidates and candidates[0] not in available:
+            status = "tender_not_in_scoring_projection"
+        else:
+            continue
+        incomplete.update(available.intersection(candidates))
+        unavailable_links.append({
+            "award_case_id": f"philgeps:award:{row.award_reference}",
+            "candidate_tender_case_ids": [f"philgeps:tender:{value}" for value in candidates],
+            "status": status,
+        })
+        awards.at[row.Index, "bid_reference"] = ""
+    tenders["award_aggregate_status"] = tenders.bid_reference.map(
+        lambda value: "incomplete_due_to_unresolved_awards" if value in incomplete else "not_assessed"
+    )
+    disagreements = disagreement_records(line_items, ready, TENDER_FIELDS, "bid_reference")
+    disagreements += disagreement_records(line_items, ready, AWARD_FIELDS, "award_reference")
+    exclusions = {
+        "schema_version": 1,
+        "excluded_cases": excluded_tenders + excluded_awards,
+        "withheld_award_links": unavailable_links,
+        "incomplete_award_aggregates": [f"philgeps:tender:{value}" for value in sorted(incomplete)],
+    }
+    return tenders, awards, disagreements, exclusions
 
 
 def write_csv(frame, path):
@@ -240,21 +338,29 @@ def write_snapshot(base_data, source_path, quarter, source_page, destination):
     if destination.exists():
         raise ValueError(f"Choose a new output directory. {destination} already exists.")
     base_official = base_data / "official"
-    current = read_csv(base_official / LINE_FILE)
-    incoming, metadata = source_release(source_path, quarter, source_page)
-    line_items = pd.concat([current.loc[current.source_release.ne(quarter)], incoming], ignore_index=True)
-    line_items = line_items.sort_values(
-        ["source_release", "source_record_number"],
-        key=lambda field: field.astype(int) if field.name == "source_record_number" else field,
-        kind="stable",
-    )
-    tenders, awards = identifier_tables(line_items)
-    if tenders.empty or awards.empty:
-        raise ValueError("Check the source releases. The staged extract has an empty tender or award table.")
     provenance = json.loads((base_official / "provenance.json").read_text(encoding="utf-8"))
-    files = {item["release"]: item for item in provenance["files"]}
-    files[quarter] = metadata
+    columns = list(COLUMNS.values())
+    current = load_observations(base_official, LINE_FILE, columns, provenance["files"], read_csv, number_id)
+    incoming, metadata = source_release(source_path, quarter, source_page)
+    files = {edition_key(item): item for item in provenance["files"]}
+    key = edition_key(metadata)
+    repeated = key in files
+    if repeated:
+        line_items = current
+    else:
+        files[key] = metadata
+        line_items = pd.concat([current, incoming], ignore_index=True)
+    line_items = line_items.sort_values(
+        SOURCE_FIELDS,
+        key=lambda field: field.astype(int) if field.name == "source_record_number" else field,
+        kind="stable", ignore_index=True,
+    )
+    tenders, awards, disagreements, exclusions = identifier_tables(line_items)
+    if tenders.empty or awards.empty:
+        raise ValueError("The staged extract has an empty score-eligible tender or award table.")
     provenance["files"] = [files[key] for key in sorted(files)]
+    provenance["evidence_schema_version"] = 1
+    provenance["same_quarter_edition_policy"] = "retain_all_no_inferred_supersession"
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".tagum-staging-", dir=destination.parent) as temporary:
@@ -263,21 +369,33 @@ def write_snapshot(base_data, source_path, quarter, source_page, destination):
         official.mkdir(parents=True)
         for filename in SNAPSHOT_INPUTS:
             copy2(base_data / filename, stage / filename)
-        copy2(base_official / "tagum_dpwh_flood_matches.csv", official / "tagum_dpwh_flood_matches.csv")
-        for frame, filename in [
-            (line_items, LINE_FILE),
-            (tenders, "tagum_philgeps_tenders.csv"),
-            (awards, "tagum_philgeps_awards.csv"),
-        ]:
+        stage_curated_assets(base_official, official)
+        for frame, filename in [(line_items, LINE_FILE), (tenders, TENDER_FILE), (awards, AWARD_FILE)]:
             write_csv(frame, official / filename)
-        (official / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+        write_observations(
+            official / OBSERVATIONS_FILE, line_items, columns, provenance["files"], number_id, date_from_source,
+        )
+        write_json(official / DISAGREEMENTS_FILE, {"schema_version": 1, "disagreements": disagreements})
+        write_json(official / EXCLUSIONS_FILE, exclusions)
+        write_json(official / "provenance.json", provenance)
         counts = {
             "included_tagum_source_rows": len(line_items),
             "staged_release": quarter,
             "staged_source_sha256": metadata["source_sha256"],
+            "exact_edition_already_present": repeated,
+            "release_editions": len(files),
+            "release_quarters_with_multiple_editions": sorted(
+                release for release, count in Counter(release for release, _ in files).items() if count > 1
+            ),
+            "unresolved_field_disagreements": len(disagreements),
+            "scoring_excluded_tenders": sum(item["kind"] == "tender" for item in exclusions["excluded_cases"]),
+            "scoring_excluded_awards": sum(item["kind"] == "award" for item in exclusions["excluded_cases"]),
+            "withheld_award_tender_links": len(exclusions["withheld_award_links"]),
+            "tenders_with_incomplete_award_aggregates": len(exclusions["incomplete_award_aggregates"]),
+            "award_coverage_note": "Not observed in this extract does not mean the award did not occur.",
             **build_integrated_data(stage).counts,
         }
-        (official / "coverage.json").write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+        write_json(official / "coverage.json", counts)
         stage.rename(destination)
     return counts
 

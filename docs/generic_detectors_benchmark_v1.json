@@ -1,0 +1,387 @@
+{
+  "version": "generic-chronological-v1",
+  "harness": "Original benchmark_peer_tail.py v1",
+  "data_edition_sha256": {
+    "tagum_awards.csv": "1a87ddbe1ad9ad033ddab84e624163b611954c8fc565e91de5c5d5f6a23c5e7a",
+    "tagum_dpwh.csv": "253f84e8985dcf9b078bd686717bf8621756c87c81fc34f970e3ec5eb17cc4f8",
+    "official/tagum_2025_prototype_award_links.csv": "e502bed91553a99461c217321de2493d659daa7d586ecf5a75a524c74798ab05",
+    "official/tagum_dpwh_flood_matches.csv": "a93d483a030818cf11e42576686c5d227bbe702b67c20e2210ab0e711e28e98d",
+    "official/tagum_philgeps_awards.csv": "8993ed8a71c5067a9979a4abd7b957e2e3ff9399253a5e289eadeff940cf88ee",
+    "official/tagum_philgeps_line_items.csv": "7479a4e7b7b76b49bf668b3879c1d536198c6fd039ea73ac837269459340bd48",
+    "official/tagum_philgeps_tenders.csv": "8bb841b7daf5fc9f007c385bbd92a2fe7c4a856be181c5c2229ff89aa7c9a91f",
+    "official/tagum_philgeps_verified_abstracts.csv": "2c77d68fd9b8575e781d0f7bc75dbca8ea809a821cbca28023efe0ff3a8a3ad7",
+    "official/tagum_verified_abstract_award_links.csv": "d45cc92291fed8411230a64f57398fcfa54a1fafb5601a90ce2024f2ade96d36"
+  },
+  "package_versions": {
+    "python": "3.12.10",
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.9.1"
+  },
+  "budget_share": 0.05,
+  "draw_seed": 15073,
+  "tie_seed": 99041,
+  "trials_per_scenario": 16,
+  "fixed_specification": {
+    "FrozenTail5": "All five features: sum negative log of smaller inclusive add-one training tail. ECOD-inspired; not library ECOD/COPOD.",
+    "NoveltyLOF20": "Negative sklearn novelty score_samples; training-only robust scaling; Euclidean distance; 20 neighbors.",
+    "RobustMCD": "Squared Mahalanobis distance to MinCovDet fit on robust-scaled training; support_fraction=None, random_state=42.",
+    "fit": "Same five upstream strict-prior features and chronological boundaries as PeerTail v1. Training fit only; calibration period not used by these three challengers. No refit on each scenario or scored batch."
+  },
+  "limits": [
+    "Hypotheses and one setting per method were fixed before this probe. This is the previously used retrospective evaluation edition, not new or untouched test evidence.",
+    "To reproduce v1, each scenario first filters its eligible cohort, then both injection count and K are rounded from that cohort size. Ineligible records are excluded from competition. A deployment-wide fixed-budget evaluation should instead keep all eligible-for-screening records in the queue and filter only mutation candidates.",
+    "Each scored scenario gets equal weight. Repeated seeded draws reuse records. Ranking synthetic edits measures neither precision for real issues, legal compliance, wrongdoing nor usefulness to a reviewer.",
+    "DPWH is not modeled. Existing app scorer, stored evidence and default review policy are not modified by this research CLI."
+  ],
+  "domains": {
+    "award": {
+      "feature_columns": [
+        "amount_log_ratio",
+        "vendor_share_pct",
+        "vendor_category_30d",
+        "days_to_quarter_end",
+        "category_365d"
+      ],
+      "periods": {
+        "Training": {
+          "rows": 7807,
+          "first_date": "2018-01-04",
+          "last_date": "2023-12-29"
+        },
+        "Calibration": {
+          "rows": 1578,
+          "first_date": "2024-01-03",
+          "last_date": "2024-12-28"
+        },
+        "Evaluation": {
+          "rows": 1317,
+          "first_date": "2025-01-02",
+          "last_date": "2025-12-08"
+        }
+      },
+      "robust_covariance_rank": 5,
+      "fit_warning_types": [],
+      "macro_equal_weight_per_scored_scenario": {
+        "FrozenTail5": {
+          "recovery_at_k": 0.10972582972582971,
+          "average_precision": 0.09885410174082217
+        },
+        "NoveltyLOF20": {
+          "recovery_at_k": 0.04244588744588745,
+          "average_precision": 0.07090121113163636
+        },
+        "RobustMCD": {
+          "recovery_at_k": 0.08597402597402597,
+          "average_precision": 0.0976803142289346
+        }
+      },
+      "scenarios": [
+        {
+          "scenario": "Amount \u00d70.25",
+          "eligible": 1317,
+          "review_budget": 66,
+          "edits_per_trial": 66,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.0928030303030303,
+              "average_precision": 0.07620597727500326
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.035037878787878785,
+              "average_precision": 0.055494191778751596
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.047348484848484834,
+              "average_precision": 0.05376261553680454
+            }
+          }
+        },
+        {
+          "scenario": "Amount \u00d70.5",
+          "eligible": 1317,
+          "review_budget": 66,
+          "edits_per_trial": 66,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.053030303030303025,
+              "average_precision": 0.05855828315416769
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.05018939393939392,
+              "average_precision": 0.055007349328162404
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.057765151515151505,
+              "average_precision": 0.05581408415371283
+            }
+          }
+        },
+        {
+          "scenario": "Amount \u00d72",
+          "eligible": 1317,
+          "review_budget": 66,
+          "edits_per_trial": 66,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.08049242424242423,
+              "average_precision": 0.06773522923637365
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.037878787878787866,
+              "average_precision": 0.06088914338402822
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.06723484848484848,
+              "average_precision": 0.06332436507437351
+            }
+          }
+        },
+        {
+          "scenario": "Amount \u00d74",
+          "eligible": 1317,
+          "review_budget": 66,
+          "edits_per_trial": 66,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.11647727272727271,
+              "average_precision": 0.08997424011904531
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.04734848484848485,
+              "average_precision": 0.06550244817440559
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.05113636363636363,
+              "average_precision": 0.06158555860527298
+            }
+          }
+        },
+        {
+          "scenario": "Vendor \u00d7 history +4",
+          "eligible": 894,
+          "review_budget": 45,
+          "edits_per_trial": 45,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.09583333333333334,
+              "average_precision": 0.07770529791575342
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.0125,
+              "average_precision": 0.05161324766969212
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.07777777777777777,
+              "average_precision": 0.08306489395807892
+            }
+          }
+        },
+        {
+          "scenario": "Vendor \u00d7 history +12",
+          "eligible": 504,
+          "review_budget": 25,
+          "edits_per_trial": 25,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.23500000000000001,
+              "average_precision": 0.22406687585268045
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.08499999999999999,
+              "average_precision": 0.14047010987457773
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.22000000000000008,
+              "average_precision": 0.28288899960909075
+            }
+          }
+        },
+        {
+          "scenario": "Amount \u00d72 and history +4",
+          "eligible": 894,
+          "review_budget": 45,
+          "edits_per_trial": 45,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.09444444444444444,
+              "average_precision": 0.09773280863273134
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.029166666666666664,
+              "average_precision": 0.06733198771183677
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.08055555555555555,
+              "average_precision": 0.08332168266520867
+            }
+          }
+        }
+      ]
+    },
+    "tender": {
+      "feature_columns": [
+        "budget_log_ratio",
+        "window_log_ratio",
+        "prior_mode_share",
+        "prior_class_share",
+        "days_to_quarter_end"
+      ],
+      "periods": {
+        "Training": {
+          "rows": 1101,
+          "first_date": "2024-04-02",
+          "last_date": "2024-12-28"
+        },
+        "Calibration": {
+          "rows": 1476,
+          "first_date": "2025-01-10",
+          "last_date": "2025-12-27"
+        },
+        "Evaluation": {
+          "rows": 516,
+          "first_date": "2026-01-06",
+          "last_date": "2026-09-26"
+        }
+      },
+      "robust_covariance_rank": 5,
+      "fit_warning_types": [],
+      "macro_equal_weight_per_scored_scenario": {
+        "FrozenTail5": {
+          "recovery_at_k": 0.057291666666666664,
+          "average_precision": 0.08437514028005362
+        },
+        "NoveltyLOF20": {
+          "recovery_at_k": 0.17107371794871798,
+          "average_precision": 0.15213280233757978
+        },
+        "RobustMCD": {
+          "recovery_at_k": 0.043669871794871785,
+          "average_precision": 0.06912709029082
+        }
+      },
+      "scenarios": [
+        {
+          "scenario": "Budget \u00d72",
+          "eligible": 516,
+          "review_budget": 26,
+          "edits_per_trial": 26,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.0528846153846154,
+              "average_precision": 0.06704904014113658
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.055288461538461536,
+              "average_precision": 0.0548410251240022
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.02644230769230769,
+              "average_precision": 0.056013617905135
+            }
+          }
+        },
+        {
+          "scenario": "Budget \u00d74",
+          "eligible": 516,
+          "review_budget": 26,
+          "edits_per_trial": 26,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.08173076923076925,
+              "average_precision": 0.1001177434227184
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.08653846153846154,
+              "average_precision": 0.07873703248106612
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.036057692307692304,
+              "average_precision": 0.059577214259513525
+            }
+          }
+        },
+        {
+          "scenario": "Window \u00f71.5",
+          "eligible": 516,
+          "review_budget": 26,
+          "edits_per_trial": 26,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.03365384615384615,
+              "average_precision": 0.06139596510464875
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.125,
+              "average_precision": 0.12544041059924585
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.0360576923076923,
+              "average_precision": 0.06345935036756466
+            }
+          }
+        },
+        {
+          "scenario": "Window \u00f72",
+          "eligible": 516,
+          "review_budget": 26,
+          "edits_per_trial": 26,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.05288461538461538,
+              "average_precision": 0.08054210078096645
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.12019230769230774,
+              "average_precision": 0.10090665180697642
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.0673076923076923,
+              "average_precision": 0.08405798971090225
+            }
+          }
+        },
+        {
+          "scenario": "Budget \u00d72 and window \u00f72",
+          "eligible": 516,
+          "review_budget": 26,
+          "edits_per_trial": 26,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.05288461538461538,
+              "average_precision": 0.08850855389261313
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.22355769230769235,
+              "average_precision": 0.1927506522621316
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.05048076923076923,
+              "average_precision": 0.07909935265791405
+            }
+          }
+        },
+        {
+          "scenario": "Budget \u00d74 and window \u00f72",
+          "eligible": 516,
+          "review_budget": 26,
+          "edits_per_trial": 26,
+          "metrics": {
+            "FrozenTail5": {
+              "recovery_at_k": 0.06971153846153848,
+              "average_precision": 0.10863743833823844
+            },
+            "NoveltyLOF20": {
+              "recovery_at_k": 0.4158653846153847,
+              "average_precision": 0.36012104175205645
+            },
+            "RobustMCD": {
+              "recovery_at_k": 0.04567307692307692,
+              "average_precision": 0.07255501684389046
+            }
+          }
+        }
+      ]
+    }
+  }
+}

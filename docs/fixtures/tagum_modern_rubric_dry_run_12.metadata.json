@@ -1,0 +1,26 @@
+{
+  "purpose": "Blank 12-case source-routing and document usability dry run only. No model scores, queue labels, accuracy, fraud or legal outcomes. Official notice links are public so the IDs shown in links are not concealed. Opaque worksheet codes are local convenience identifiers.",
+  "instructions": "Copy the CSV outside the checkout before completing it. Keep any reviewed examples out of future blinded model evaluation. No other recipient, uploads, contacts, or notifications are needed. Do not replace unavailable notices or infer a model judgment.",
+  "public_snapshot": "tagum_modern_former_opportunities_20261116_20261122.json",
+  "public_snapshot_sha256": "c392c866eafdeda3363ff1260814377c441ca0a1d9e4bd9b83c264a3d9d60605",
+  "seed": "tagum-doc-dry-run-v1",
+  "sampling": "From the 28 unique records in the snapshot omit 143437, which was already inspected. For each remaining decimal reference sort ascending by hex SHA-256 of UTF-8 tagum-doc-dry-run-v1|modern|<reference>, then by reference; take the first 12 in that order. No model outputs used.",
+  "opaque_code": "U- plus the first 10 uppercase hex digits of SHA-256 of UTF-8 tagum-doc-usability-token-v1|<reference>; collisions checked.",
+  "excluded_known_example": "143437",
+  "eligible_snapshot_refs": 27,
+  "dry_run_rows": 12,
+  "sha256_of_blank_csv": "f4f85e8289ffe7b6f397a875db13c3b7cf581f76c7fe49c940b3ce46df25938b",
+  "entry_guide": {
+    "source_link_state": "opened / unavailable / not_attempted",
+    "attachment_available": "yes / no / unknown; clarify inaccessible files in the evidence notes. Unknown is not no.",
+    "document_url": "Exact official source, without private or session-bearing URL parameters. For multiple documents, use corresponding URL/page/version lists separated by semicolons.",
+    "document_page_or_section": "PDF page number or identifiable source section; never substitute a rank or score.",
+    "document_version_or_date": "Distinguish the original notice from an amended or later attachment; record evidence availability date if known.",
+    "amendment_check": "approved_amendment_seen / none_listed / unknown; a missing page is not proof that none exists.",
+    "event_fields_as_printed": "Copy only observed values and their precision. Use the precision/missingness field to state if time, date or source is unavailable. Portal close, form cutoff, submission and opening need not match. Do not backfill the original with the most recent value.",
+    "publication_time_reconstructable": "yes / no / unknown; record supporting source/date.",
+    "elapsed_active_minutes": "Numeric minutes spent actively inspecting documents. Leave blank until attempted.",
+    "disposition": "Operational disposition only: document_check_complete / incomplete_evidence / source_unavailable. No follow-up, fraud or legal judgment belongs in this dry run."
+  },
+  "reporting": "Report 12 attempted only after all are attempted; otherwise report attempted/12. Report observed source, document and timestamp recovery denominators, unresolved cases, and active review minutes separately. No tender here has a human disposition supplied."
+}

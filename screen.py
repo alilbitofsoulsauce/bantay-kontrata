@@ -38,6 +38,35 @@ def load_awards(data_dir=ROOT / "data"):
     return awards.sort_values(["award_date", "record_id"]).reset_index(drop=True)
 
 
+def strict_prior_window(sorted_days, as_of, days):
+    """Return positions in [as_of - days, as_of), regardless of snapshot end."""
+    return (
+        np.searchsorted(sorted_days, as_of - np.timedelta64(days, "D"), side="left"),
+        np.searchsorted(sorted_days, as_of, side="left"),
+    )
+
+
+def award_prior_context(money, categories, vendors, category, vendor, start, end, recent_start):
+    """Shared historical cohort definitions for both batch and live awards."""
+    count = int(end - start)
+    if not count:
+        return None
+    cat_match = categories[start:end] == category
+    cat_count = int(cat_match.sum())
+    category_scope = cat_count >= MIN_PEERS
+    recent_cat = categories[recent_start:end] == category
+    recent_vendor = vendors[recent_start:end]
+    return {
+        "peer_median_php": float(np.median(money[start:end][cat_match] if category_scope else money[start:end])),
+        "peer_scope": "Category" if category_scope else "Citywide fallback",
+        "vendor_share_pct": float(100 * np.mean(vendors[start:end] == vendor)) if vendor else np.nan,
+        "vendor_category_30d": int(np.sum((recent_vendor == vendor) & recent_cat)) if vendor else np.nan,
+        "category_365d": cat_count,
+        "prior_award_count": count,
+        "recent_other_vendors": int(np.sum((recent_vendor != vendor) & (recent_vendor != "") & recent_cat)) if vendor else 0,
+    }
+
+
 def make_features(awards):
     """Use the previous 365/30 calendar days, excluding every award on the scored day."""
     frame = awards.copy()
@@ -54,25 +83,18 @@ def make_features(awards):
     vendor_share = np.full(len(frame), np.nan)
     vendor_recent = np.full(len(frame), np.nan)
     recent_other_vendors = np.zeros(len(frame), dtype=int)
-    lower = np.searchsorted(day, day - np.timedelta64(365, "D"), side="left")
-    upper = np.searchsorted(day, day, side="left")
-    recent = np.searchsorted(day, day - np.timedelta64(30, "D"), side="left")
+    lower, upper = strict_prior_window(day, day, 365)
+    recent, _ = strict_prior_window(day, day, 30)
 
     for i, (start, end, month_start) in enumerate(zip(lower, upper, recent)):
-        if start == end:
+        context = award_prior_context(money, category, vendor, category[i], vendor[i], start, end, month_start)
+        if context is None:
             continue
-        category_history = category[start:end] == category[i]
-        cat_count[i] = int(category_history.sum())
-        peers = money[start:end][category_history] if cat_count[i] >= MIN_PEERS else money[start:end]
-        hist_median[i] = float(np.median(peers))
-        if vendor[i]:
-            vendor_share[i] = 100 * np.mean(vendor[start:end] == vendor[i])
-            recent_category = category[month_start:end] == category[i]
-            recent_vendor = vendor[month_start:end]
-            vendor_recent[i] = np.sum((recent_vendor == vendor[i]) & recent_category)
-            recent_other_vendors[i] = np.sum(
-                (recent_vendor != vendor[i]) & (recent_vendor != "") & recent_category
-            )
+        hist_median[i] = context["peer_median_php"]
+        cat_count[i] = context["category_365d"]
+        vendor_share[i] = context["vendor_share_pct"]
+        vendor_recent[i] = context["vendor_category_30d"]
+        recent_other_vendors[i] = context["recent_other_vendors"]
 
     frame["peer_median_php"] = hist_median
     frame["peer_scope"] = np.where(cat_count >= MIN_PEERS, "Category", "Citywide fallback")
