@@ -212,8 +212,8 @@
     "n_both": 63,
     "counterfactual_recourse": {
       "flagged_cases": 106,
-      "valid_count": 106,
-      "validity_rate": 1.0,
+      "valid_count": 51,
+      "validity_rate": 0.4811,
       "mean_sparsity": 1.0
     }
   },
@@ -310,7 +310,7 @@
       },
       "Local-DIFFI": {
         "mean_top_drop": 0.11913173561076208,
-        "mean_other_drop": 0.01835041586941241,
+        "mean_other_drop": 0.018350415869412412,
         "top_drop_positive": 1.0
       }
     },
@@ -331,22 +331,22 @@
     },
     "counterfactual_recourse": {
       "flagged_cases": 48,
-      "valid_count": 19,
-      "validity_rate": 0.3958,
-      "mean_sparsity": 1.895
+      "valid_count": 8,
+      "validity_rate": 0.1667,
+      "mean_sparsity": 1.125
     }
   },
   "dpwh": {
-    "n_flags": 4,
-    "n_extended_flags": 14,
-    "n_both": 1,
-    "maximum_shap_error": 2.930988785010413e-14,
+    "n_flags": 0,
+    "n_extended_flags": 2,
+    "n_both": 0,
+    "maximum_shap_error": 1.9539925233402755e-14,
     "counterfactual_recourse": {
-      "flagged_cases": 4,
-      "valid_count": 4,
-      "validity_rate": 1.0,
-      "mean_sparsity": 1.0
+      "flagged_cases": 0,
+      "valid_count": 0,
+      "validity_rate": 0.0,
+      "mean_sparsity": 0.0
     }
   },
-  "snapshot_id": "b55e635336e4ea2da738b050a9012d1eea3f056e668113b33964f59d20cf9a3a"
+  "snapshot_id": "a2d3602dac8518aae491a100dfe622f3f6fe50658924b14aaca50286b0031716"
 }
