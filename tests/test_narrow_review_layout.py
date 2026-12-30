@@ -19,9 +19,24 @@ def report_source(template):
 
 
 def chromium():
-    for name in ("chromium", "chromium-browser", "google-chrome", "chrome"):
-        exe = shutil.which(name)
-        if exe:
+    # Ubuntu runners can have both a packaged Chrome with a sandbox profile
+    # and an unpacked Chromium snapshot without one. Honor the runner's choice.
+    if "CHROME_BIN" in os.environ:
+        exe = Path(os.environ["CHROME_BIN"])
+        try:
+            valid = exe.is_absolute() and exe.is_file() and os.access(exe, os.X_OK)
+        except OSError:  # E.g. overly long or inaccessible path; do not log it.
+            valid = False
+        if not valid:
+            raise RuntimeError("CHROME_BIN must name an absolute executable file")
+        if os.name == "nt" and exe.suffix.lower() != ".exe":
+            raise RuntimeError("CHROME_BIN must name a native .exe file on Windows")
+        return str(exe)
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"):
+        # Ask specifically for a native binary on Windows. A same-name batch
+        # wrapper earlier in PATH must not mask a later genuine executable.
+        exe = shutil.which(name + ".exe" if os.name == "nt" else name)
+        if exe and (os.name != "nt" or Path(exe).suffix.lower() == ".exe"):
             return exe
     for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
         if root := os.getenv(env):
@@ -29,6 +44,30 @@ def chromium():
             if exe.is_file():
                 return str(exe)
     return None
+
+
+def browser_failure_context(executable, stderr):
+    # CI logs may be public. Only return known browser names and fixed clues
+    # from either end of stderr, never paths, command lines or arbitrary logs.
+    name = Path(executable).name.lower()
+    if name not in {"google-chrome", "google-chrome-stable", "chromium",
+                    "chromium-browser", "chrome", "chrome.exe"}:
+        name = "configured browser"
+    clues = ("No usable sandbox", "ZygoteHostImpl::Init", "zygote_host_impl_linux.cc",
+             "Failed to move to new namespace", "Operation not permitted", "Permission denied",
+             "AppArmor", "SIGABRT", "No space left on device", "DevToolsActivePort")
+
+    def summary(sample):
+        if isinstance(sample, bytes):  # TimeoutExpired.stderr is bytes even in text mode.
+            sample = sample.decode("utf-8", errors="replace")
+        sample = sample.casefold()
+        return ", ".join(clue for clue in clues if clue.casefold() in sample) or "no recognized clue"
+
+    stderr = stderr or ""
+    first = summary(stderr[:1024])
+    if len(stderr) <= 1024:
+        return f"browser={name}; stderr start: {first}"
+    return f"browser={name}; stderr start: {first}; stderr end: {summary(stderr[-1024:])}"
 
 
 class NarrowReviewLayoutTests(unittest.TestCase):
@@ -46,8 +85,12 @@ class NarrowReviewLayoutTests(unittest.TestCase):
             r"\s*\{[^{}]*\boverflow-wrap\s*:\s*anywhere\b", css, re.S)
             for name in classes), "The ranking report ID needs a scoped wrapping rule")
 
-    @unittest.skipUnless(chromium(), "Native Chromium needed to measure text fragments")
     def test_source_identifier_reflows_without_clipping_or_changing_it(self):
+        executable = chromium()
+        if executable is None:
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                self.fail("Native Chrome or Chromium is required for the GitHub Actions layout probe")
+            self.skipTest("Native Chromium needed to measure text fragments")
         source = TEMPLATE.read_text(encoding="utf-8")
         css = source.split("<style>", 1)[1].split("</style>", 1)[0]
         # Use the actual report function and stylesheet in the inspector geometry;
@@ -101,13 +144,22 @@ class NarrowReviewLayoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "fixture.html"
             path.write_text(driver, encoding="utf-8")
-            result = subprocess.run([
-                chromium(), "--headless=new", "--disable-gpu", "--disable-extensions",
+            command = [
+                executable, "--headless=new", "--disable-gpu", "--disable-extensions",
                 "--disable-background-networking", "--disable-component-update", "--disable-sync",
                 "--no-first-run", "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND",
                 "--user-data-dir=" + str(Path(tmp) / "profile"), "--dump-dom", path.as_uri(),
-            ], capture_output=True, encoding="utf-8", errors="replace", timeout=45)
-        self.assertEqual(result.returncode, 0, result.stderr[-1000:])
+            ]
+            try:
+                result = subprocess.run(command, capture_output=True, encoding="utf-8",
+                                        errors="replace", timeout=45)
+            except subprocess.TimeoutExpired as exc:
+                raise AssertionError("Layout probe timed out: " +
+                                     browser_failure_context(executable, exc.stderr)) from None
+            except OSError as exc:
+                raise AssertionError(f"Layout probe could not start (errno={exc.errno}): " +
+                                     browser_failure_context(executable, None)) from None
+        self.assertEqual(result.returncode, 0, browser_failure_context(executable, result.stderr))
         output = re.search(r'<output id="measured">(\[.*?\])</output>', result.stdout)
         self.assertIsNotNone(output, "Headless browser did not complete the layout probe")
         rows = json.loads(html.unescape(output[1]))
