@@ -27,6 +27,8 @@ SEED = 42
 TREES = 160
 MIN_PEERS = 15
 MISSING_CATEGORY = "(Category missing)"
+XAI_DIGITS = 7
+XAI_TIE_EPS = 1e-7
 
 
 def load_awards(data_dir=ROOT / "data"):
@@ -133,16 +135,42 @@ def path_adjustment(count):
     return result.item() if result.ndim == 0 else result
 
 
-def explain_paths(forest, x):
-    explainer = shap.TreeExplainer(forest, feature_perturbation="tree_path_dependent")
+def explain_paths(forest, x, *, explainer=None, scores=None):
+    """Verify the adjusted path against the fitted forest, including for cached live explainers."""
+    if explainer is None:
+        explainer = shap.TreeExplainer(forest, feature_perturbation="tree_path_dependent")
     effects = np.asarray(explainer.shap_values(x))
     if effects.ndim == 3 and effects.shape[-1] == 1:
         effects = effects[..., 0]
     base = float(np.asarray(explainer.expected_value).item())
-    h_from_score = -np.log2(-forest.score_samples(x)) * path_adjustment(forest.max_samples_)
+    if effects.shape != x.shape or not np.isfinite(effects).all() or not np.isfinite(base):
+        raise FloatingPointError("Invalid TreeSHAP path contributions.")
+    if scores is None:
+        scores = -forest.score_samples(x)
+    h_from_score = -np.log2(scores) * path_adjustment(forest.max_samples_)
     error = np.abs(h_from_score - (base + effects.sum(axis=1)))
-    np.testing.assert_allclose(base + effects.sum(axis=1), h_from_score, atol=1e-8, rtol=0)
+    if not np.isfinite(error).all() or (error > 1e-8).any():
+        raise FloatingPointError("TreeSHAP does not reconstruct the Isolation Forest path.")
     return effects, base, error
+
+
+def attribution_lead(vector, *, signed):
+    """Identify a unique positive importance or a unique path-shortening effect."""
+    strengths = [-value if signed else value for value in vector]
+    top = max(strengths)
+    if top <= XAI_TIE_EPS:
+        return None, "non_directional"
+    matches = [idx for idx, value in enumerate(strengths) if top - value <= XAI_TIE_EPS]
+    return (matches[0], "eligible") if len(matches) == 1 else (None, "tied")
+
+
+def top_tree_shap_labels(effects, names):
+    """Apply the dashboard vote to the exact precision delivered in the export."""
+    labels = []
+    for row in effects:
+        index, _ = attribution_lead([round(float(v), XAI_DIGITS) for v in row], signed=True)
+        labels.append(names[index] if index is not None else None)
+    return labels
 
 
 def local_diffi(forest, x):
@@ -273,14 +301,14 @@ def fit_screen(processed, features, baseline_name):
 
     score = -forest.score_samples(test)
     extended_score, exiffi = extended.score(scaler.transform(test), explain=True)
-    effects, tree_base, path_errors = explain_paths(forest, test)
+    effects, tree_base, path_errors = explain_paths(forest, test, scores=score)
     eval_rows = groups["Evaluation"].copy()
     eval_rows["anomaly_score"] = score
     eval_rows["extended_score"] = extended_score
     eval_rows["review"] = score > cutoffs["Isolation Forest"]
     eval_rows["extended_review"] = extended_score > cutoffs["Extended Isolation Forest"]
     eval_rows["tree_path_length"] = tree_base + effects.sum(axis=1)
-    eval_rows["top_tree_shap"] = np.array(list(features.values()))[effects.argmin(axis=1)]
+    eval_rows["top_tree_shap"] = top_tree_shap_labels(effects, list(features.values()))
 
     return {
         "processed": processed, "groups": groups, "views": views,

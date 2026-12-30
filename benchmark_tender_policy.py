@@ -16,7 +16,8 @@ from peer_tail import PeerTail
 from screen import ROOT, ExtendedForest, new_iforest
 from tender_screen import TENDER_FEATURES, tender_features
 
-PROTOCOL = "tender-full-cohort-replay-v1"
+PROTOCOL = "tender-full-cohort-replay-v2"
+LEGACY_PROTOCOL = "tender-full-cohort-replay-v1"
 DRAW_SEED = 478927
 TRIALS = 16
 INJECTION_RATES = (0.02, 0.05, 0.10)
@@ -26,6 +27,26 @@ MODEL_NAMES = ("mixed_peer_tail", "timing_only", "upper_budget_only", "raw_short
                "tail_union", "isolation_forest", "extended_isolation_forest")
 SOURCE_FILES = ("benchmark_tender_policy.py", "benchmark_peer_tail.py", "peer_tail.py", "integration.py",
                 "screen.py", "tender_screen.py")
+
+
+def raw_short_interval_scores(days):
+    """Rank shorter observed or explicitly edited calendar-day counts first."""
+    message = "Raw interval scores require a vector of positive integer calendar days."
+    try:
+        counts = np.asarray(days, dtype=object)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if counts.ndim != 1:
+        raise ValueError(message)
+    scores = np.empty(len(counts), dtype=np.int64)
+    for i, day in enumerate(counts):
+        # replay_case uses float64 score matrices; keep every day and tie representable exactly.
+        if (isinstance(day, (bool, np.bool_))
+                or not isinstance(day, (int, float, np.integer, np.floating))
+                or not 1 <= day < 2**53 or day != int(day)):
+            raise ValueError(message)
+        scores[i] = -int(day)
+    return scores
 
 
 def slots(n, rate):
@@ -136,20 +157,24 @@ def run_benchmark(data_dir):
     train, cal, eval_x = (matrices[key] for key in ("Training", "Calibration", "Evaluation"))
     rows = groups["Evaluation"]
     ids = rows.bid_reference.astype(str).to_numpy()
+    natural_days = raw_short_interval_scores(rows.notice_window_days.to_numpy())
     peer = PeerTail.fit("tender", train, cal)
     forest = new_iforest().fit(train)
     scaler = RobustScaler().fit(train)
     extended = ExtendedForest(scaler.transform(train))
 
-    def transform(x):
+    def transform(x, raw_scores):
         ranks = peer.rank(x)
-        return dict(zip(MODEL_NAMES, (ranks["score"], ranks["focused"], x[:, 0], -x[:, 1],
+        return dict(zip(MODEL_NAMES, (ranks["score"], ranks["focused"], x[:, 0], raw_scores,
                     ranks["union"], -forest.score_samples(x), extended.score(scaler.transform(x))[0]), strict=True))
 
-    natural = transform(eval_x)
+    natural = transform(eval_x, natural_days)
     scenarios = []
     for i, case in enumerate(make_scenarios("tender", rows, eval_x)):
-        changed = transform(case.synthetic) if len(case.synthetic) else {
+        raw_scores = raw_short_interval_scores(case.synthetic_window_days)
+        if len(raw_scores) != len(case.synthetic):
+            raise ValueError("Edited calendar days must align with mutation-eligible feature rows.")
+        changed = transform(case.synthetic, raw_scores) if len(case.synthetic) else {
             name: np.empty(0) for name in natural}
         item = replay_case(case, ids, natural, changed, i)
         item["family"] = "combined" if " and " in case.label else "budget" if case.label.startswith("Budget") else "interval"
@@ -157,6 +182,18 @@ def run_benchmark(data_dir):
     data_files = sorted(data_dir.glob("*.csv")) + sorted((data_dir / "official").glob("*.csv"))
     return {"protocol": PROTOCOL, "draw_seed": DRAW_SEED, "tie_seed": 99041, "trials": TRIALS,
             "injection_rates": INJECTION_RATES, "capacities": CAPACITIES, "primary_capacity": PRIMARY_CAPACITY,
+            "raw_short_interval_spec": {
+                "source_field": "notice_window_days",
+                "unit": "calendar_days",
+                "score": "negative integer days; no peer adjustment",
+                "edited_days": "unchanged for budget-only; otherwise max(1, floor(observed days / divisor)) before peer ratio conversion",
+            },
+            "comparison_provenance": {
+                "prior_protocol": LEGACY_PROTOCOL,
+                "prior_report": "docs/tender_policy_full_cohort_v1.json",
+                "prior_raw_short_interval": "negative peer-relative log10 window ratio, not raw calendar days",
+                "change_scope": "Only this comparator's scores change; cohorts, edits, draws, tie policy and other methods are unchanged.",
+            },
             "interpretation": "Counts recover artificial feature edits in unlabeled real backgrounds. "
                 "Tests reuse the existing, previously inspected chronological data; draws overlap and are not independent. "
                 "Precision is edit retrieval, NOT positive predictive value for corruption. No reality or legal label is inferred.",

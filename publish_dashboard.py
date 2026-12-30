@@ -26,8 +26,9 @@ from xai_engine import (
     compute_2d_decision_surface,
     compute_counterfactual_recourse,
     compute_imbalance_diffi,
-    compute_xai_consensus,
+    xai_attribution_payload,
     find_nearest_peers,
+    global_diffi_payload,
     run_dpwh_screen,
     statutory_procurement_checks,
 )
@@ -46,7 +47,7 @@ TENDER_EXPORT = [
     "window_peer_group", "prior_mode_share", "prior_class_share", "days_to_quarter_end",
     "official_notice_link", "observed_official_awards", "observed_official_award_total_php",
     "observed_award_total_to_abc", "anomaly_score", "review", "top_tree_shap",
-    "extended_score", "extended_review",
+    "extended_score", "extended_review", "award_aggregate_status",
 ]
 
 
@@ -151,19 +152,14 @@ def model_view(
 
     for i, record in enumerate(values):
         record[date_field] = str(record[date_field])[:10]
-        record["feature_vector"] = [round(float(v), 5) for v in test[i]]
-        record["tree_shap"] = result["effects"][i].round(7).tolist()
-        record["local_diffi"] = diffi[i].round(7).tolist()
+        record["feature_vector"] = test[i].tolist()
+        record["anomaly_score"] = float(rows.iloc[i]["anomaly_score"])
+        record["extended_score"] = float(rows.iloc[i]["extended_score"])
+        record.update(xai_attribution_payload(
+            result["effects"][i], diffi[i], result["exiffi"][i], feature_names,
+            bool(record["review"]), bool(record["extended_review"]),
+        ))
         record["imbalance_diffi"] = imb_diffi[i].round(7).tolist()
-        record["exiffi"] = result["exiffi"][i].round(7).tolist()
-        record["consensus"] = compute_xai_consensus(
-            result["effects"][i],
-            diffi[i],
-            result["exiffi"][i],
-            feature_names,
-            bool(record["review"]),
-            bool(record["extended_review"]),
-        )
         record["statutory_flags"] = statutory_procurement_checks(kind, record)
         record["peer_ids"] = find_nearest_peers(
             rows,
@@ -209,10 +205,10 @@ def model_view(
         "monthly": monthly,
         "periods": records(periods.reset_index()),
         "tree_base": result["tree_base"],
-        "path_c": round(path_c, 7),
+        "path_c": path_c,
         "features": feature_names,
         "feature_keys": feature_keys,
-        "global_diffi": [round(float(v), 6) for v in global_diffi],
+        "global_diffi": global_diffi_payload(global_diffi, rows["review"].to_numpy(dtype=bool)),
         "mean_abs_shap": [round(float(v), 6) for v in np.mean(np.abs(result["effects"]), axis=0)],
         "mean_local_diffi": [round(float(v), 6) for v in np.mean(diffi, axis=0)],
         "mean_exiffi": [round(float(v), 6) for v in np.mean(result["exiffi"], axis=0)],
@@ -227,15 +223,15 @@ def _dpwh_model_view(dpwh: dict[str, Any], dpwh_metrics: dict[str, Any]) -> tupl
     """Build enriched DPWH project list and DPWH model metadata for the dashboard."""
     all_rows = dpwh.get("all_rows", dpwh["eval"])
     x_all = dpwh["views"].get("All", dpwh["views"]["Evaluation"])
-    id_to_vec = {
-        str(all_rows.iloc[i]["dpwh_contract_id"]): [round(float(v), 5) for v in x_all[i]]
-        for i in range(len(all_rows))
-    }
+    positions = {str(key): i for i, key in enumerate(all_rows["dpwh_contract_id"])}
     project_records: list[dict[str, Any]] = []
     for rec in dpwh["records"]:
         item = dict(rec)
         cid = str(item["dpwh_contract_id"])
-        item["feature_vector"] = id_to_vec.get(cid, [0.0] * 5)
+        pos = positions[cid]
+        item["feature_vector"] = x_all[pos].tolist()
+        item["anomaly_score"] = float(all_rows.iloc[pos]["anomaly_score"])
+        item["extended_score"] = float(all_rows.iloc[pos]["extended_score"])
         item.pop("waterfall", None)
         item.pop("recourse", None)
         item.pop("statutory_checks", None)
@@ -266,7 +262,7 @@ def _dpwh_model_view(dpwh: dict[str, Any], dpwh_metrics: dict[str, Any]) -> tupl
         "features": list(dpwh["features"].values()),
         "feature_keys": list(dpwh["features"].keys()),
         "tree_base": dpwh["tree_base"],
-        "path_c": round(path_c, 7),
+        "path_c": path_c,
         "cutoffs": dpwh["cutoffs"],
         "global_diffi": dpwh["global_xai"]["global_diffi"],
         "mean_abs_shap": dpwh["global_xai"]["mean_abs_shap"],
@@ -277,6 +273,8 @@ def _dpwh_model_view(dpwh: dict[str, Any], dpwh_metrics: dict[str, Any]) -> tupl
         "calibration_review_count": int((dpwh["calibration_scores"]["Isolation Forest"] > cutoff).sum()),
         "metrics": {**dpwh_metrics, "counterfactual_recourse": recourse_summary},
     }
+    if dpwh.get("recorded_cost_check_available") is True:
+        dpwh_meta["recorded_cost_check_available"] = True
     return project_records, dpwh_meta
 
 
@@ -346,13 +344,43 @@ def export_ranked(rows: pd.DataFrame, fields: list[str], key: str, path: Path) -
     guarded_csv(ranked, path)
 
 
+def _load_dashboard_shell() -> tuple[str, str]:
+    """Read the two literal slots once; never interpret inserted text as template syntax."""
+    template = (ROOT / "dashboard_template.html").read_text(encoding="utf-8")
+    workflow_marker, data_marker = "__REVIEW_WORKFLOW__", "__DASHBOARD_DATA__"
+
+    def slot(marker: str) -> int:
+        first = position = template.find(marker)
+        count = 0
+        while position != -1:
+            count += 1
+            position = template.find(marker, position + 1)  # Includes overlapping spellings.
+        if count != 1:
+            raise ValueError(f"Dashboard template must contain {marker} exactly once; found {count}.")
+        return first
+
+    w, d = slot(workflow_marker), slot(data_marker)
+    w_end, d_end = w + len(workflow_marker), d + len(data_marker)
+    if not (w_end <= d or d_end <= w):
+        raise ValueError("Dashboard template markers must not overlap.")
+    workflow = (ROOT / "review_workflow.js").read_text(encoding="utf-8")
+    if w_end <= d:
+        return template[:w] + workflow + template[w_end:d], template[d_end:]
+    return template[:d], template[d_end:w] + workflow + template[w_end:]
+
+
 def publish(
     analysis: dict[str, Any], output: Path, data_dir: Path = ROOT / "data", *,
     dataset: dict[str, Any] | None = None,
 ) -> Path:
     """Render Bantay_Kontrata_Dashboard.html, ranked CSV tables, crosswalks, and validation.json."""
-    template = (ROOT / "dashboard_template.html").read_text(encoding="utf-8")
-    workflow = (ROOT / "review_workflow.js").read_text(encoding="utf-8")
+    return _publish(analysis, output, data_dir, _load_dashboard_shell(), dataset=dataset)
+
+
+def _publish(
+    analysis: dict[str, Any], output: Path, data_dir: Path, shell: tuple[str, str], *,
+    dataset: dict[str, Any] | None = None,
+) -> Path:
     data = dict(dataset) if dataset is not None else dashboard_data(analysis, data_dir)
     snapshot_bytes = json.dumps(
         data, ensure_ascii=True, allow_nan=False, separators=(",", ":"), sort_keys=True,
@@ -361,9 +389,7 @@ def publish(
     payload = json.dumps(data, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     output.mkdir(exist_ok=True, parents=True)
     dashboard = output / "Bantay_Kontrata_Dashboard.html"
-    html = template.replace("__REVIEW_WORKFLOW__", workflow).replace(
-        "__DASHBOARD_DATA__", payload.replace("<", r"\u003c"),
-    )
+    html = payload.replace("<", r"\u003c").join(shell)
     dashboard.write_text(html, encoding="utf-8")
     export_ranked(analysis["award_rows"], AWARD_EXPORT, "record_id", output / "tagum_2025_ranked_awards.csv")
     tender_rows = analysis["tender"]["eval"]
@@ -387,8 +413,170 @@ def publish(
     return dashboard
 
 
-def publish_release(data_dir: Path, release_root: Path, *, activate: bool = False) -> tuple[str, Path]:
+def _audit_reports(
+    data_dir: Path, *, clocks: bool, dates: bool, periods: bool = False, amounts: bool = False,
+    notice_order: bool = False, award_chronology: bool = False, award_budget: bool = False,
+    bid_reference: bool = False, award_status: bool = False, amount_conflicts: bool = False,
+    awardee_name_conflicts: bool = False, ntp_chronology: bool = False, procurement_modes: bool = False,
+    publication_chronology: bool = False, line_item_quantities: bool = False, line_item_budgets: bool = False,
+) -> dict[str, Any]:
+    """Compute only the requested reports, from validated evidence on this stage."""
+    if line_item_budgets:
+        import unicodedata
+        if unicodedata.unidata_version != "15.0.0":
+            raise ValueError("Tender line-item budget publication requires Unicode 15.0.0 (pinned Python 3.12).")
+    if line_item_quantities:
+        import unicodedata
+        if unicodedata.unidata_version != "15.0.0":
+            raise ValueError("Tender line-item quantity publication requires Unicode 15.0.0 (pinned Python 3.12).")
+    if procurement_modes:
+        import unicodedata
+        if unicodedata.unidata_version != "15.0.0":
+            raise ValueError("Tender procurement-mode publication requires Unicode 15.0.0 (pinned Python 3.12).")
+    if awardee_name_conflicts:
+        import unicodedata
+        # The browser validates the same recorded names against these Unicode rules.
+        if unicodedata.unidata_version != "15.0.0":
+            raise ValueError("Awardee-name dashboard publication requires Unicode 15.0.0 (pinned Python 3.12).")
+    reports = {}
+    try:
+        if clocks:
+            from tools.audit_tender_closing_clocks import report as clock_report
+            reports["tender_closing_clock_audit"] = clock_report(data_dir)
+        if dates:
+            from tools.audit_tender_closing_dates import report as date_report
+            reports["tender_closing_date_audit"] = date_report(data_dir)
+        if periods:
+            from tools.audit_award_contract_periods import report as period_report
+            reports["award_contract_period_audit"] = period_report(data_dir)
+        if amounts:
+            from tools.audit_source_amount_syntax import report as amount_report
+            reports["source_amount_syntax_audit"] = amount_report(data_dir)
+        if amount_conflicts:
+            from tools.audit_source_amount_conflicts import report as conflict_report
+            reports["source_amount_conflict_audit"] = conflict_report(data_dir)
+        if awardee_name_conflicts:
+            from tools.audit_awardee_name_conflicts import report as awardee_report
+            reports["awardee_name_conflict_audit"] = awardee_report(data_dir)
+        if procurement_modes:
+            from tools.audit_tender_procurement_modes import report as mode_report
+            reports["tender_procurement_mode_audit"] = mode_report(data_dir)
+        if line_item_quantities:
+            from tools.audit_tender_line_item_quantities import report as quantity_report
+            reports["tender_line_item_quantity_audit"] = quantity_report(data_dir)
+        if line_item_budgets:
+            from tools.audit_tender_line_item_budgets import report as line_budget_report
+            reports["tender_line_item_budget_audit"] = line_budget_report(data_dir)
+        if ntp_chronology:
+            from tools.audit_award_ntp_chronology import report as ntp_report
+            reports["award_ntp_chronology_audit"] = ntp_report(data_dir)
+        if publication_chronology:
+            from tools.audit_award_publication_chronology import report as publication_report
+            reports["award_publication_chronology_audit"] = publication_report(data_dir)
+        if notice_order:
+            from tools.audit_tender_notice_order import report as notice_order_report
+            reports["tender_notice_order_audit"] = notice_order_report(data_dir)
+        if award_chronology:
+            from tools.audit_award_tender_chronology import report as award_chronology_report
+            reports["award_tender_chronology_audit"] = award_chronology_report(data_dir)
+        if award_budget:
+            from tools.audit_award_notice_budget import report as award_budget_report
+            reports["award_notice_budget_audit"] = award_budget_report(data_dir)
+        if bid_reference:
+            from tools.audit_award_bid_references import report as bid_reference_report
+            reports["award_bid_reference_audit"] = bid_reference_report(data_dir)
+        if award_status:
+            from tools.audit_award_status_context import report as status_context
+            reports["award_status_context"] = status_context(data_dir)
+    except (KeyError, OSError, TypeError, ValueError, OverflowError, RecursionError):
+        raise ValueError("Cannot build the requested source audit from this input stage.") from None
+    return reports
+
+
+def _analyze_dashboard_copy(
+    staged_data: Path, expected_reports: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    # Recompute on the private scoring input copy; never merge a separate report file.
+    reports = _audit_reports(staged_data, clocks="tender_closing_clock_audit" in expected_reports,
+                             dates="tender_closing_date_audit" in expected_reports,
+                             periods="award_contract_period_audit" in expected_reports,
+                             amounts="source_amount_syntax_audit" in expected_reports,
+                             amount_conflicts="source_amount_conflict_audit" in expected_reports,
+                             awardee_name_conflicts="awardee_name_conflict_audit" in expected_reports,
+                             procurement_modes="tender_procurement_mode_audit" in expected_reports,
+                             line_item_quantities="tender_line_item_quantity_audit" in expected_reports,
+                             line_item_budgets="tender_line_item_budget_audit" in expected_reports,
+                             ntp_chronology="award_ntp_chronology_audit" in expected_reports,
+                             publication_chronology="award_publication_chronology_audit" in expected_reports,
+                             notice_order="tender_notice_order_audit" in expected_reports,
+                             award_chronology="award_tender_chronology_audit" in expected_reports,
+                             award_budget="award_notice_budget_audit" in expected_reports,
+                             bid_reference="award_bid_reference_audit" in expected_reports,
+                             award_status="award_status_context" in expected_reports)
+    if reports != expected_reports:
+        raise ValueError("The source audit evidence changed while staging; retry from a stable stage.")
+    analysis = analyze(staged_data)
+    dataset = dashboard_data(analysis, staged_data)
+    dataset.update(reports)
+    return analysis, dataset
+
+
+def _publish_audited_dashboard(
+    data_dir: Path, output: Path, shell: tuple[str, str], *, clocks: bool, dates: bool,
+    periods: bool = False, amounts: bool = False, notice_order: bool = False,
+    award_chronology: bool = False, award_budget: bool = False, bid_reference: bool = False,
+    award_status: bool = False, amount_conflicts: bool = False,
+    awardee_name_conflicts: bool = False, ntp_chronology: bool = False, procurement_modes: bool = False,
+    publication_chronology: bool = False, line_item_quantities: bool = False, line_item_budgets: bool = False,
+) -> tuple[dict[str, Any], Path]:
+    # Retain the readers' path guards before copying files for fit and publication.
+    expected_reports = _audit_reports(data_dir, clocks=clocks, dates=dates, periods=periods,
+                                      amounts=amounts, amount_conflicts=amount_conflicts, notice_order=notice_order,
+                                      procurement_modes=procurement_modes,
+                                      line_item_quantities=line_item_quantities,
+                                      line_item_budgets=line_item_budgets,
+                                      awardee_name_conflicts=awardee_name_conflicts, ntp_chronology=ntp_chronology,
+                                      publication_chronology=publication_chronology,
+                                      award_chronology=award_chronology, award_budget=award_budget,
+                                      bid_reference=bid_reference, award_status=award_status)
+    with tempfile.TemporaryDirectory(prefix="bantay-audit-inputs-") as work:
+        staged_data = Path(work)
+        copy_release_data(data_dir, staged_data)
+        analysis, dataset = _analyze_dashboard_copy(staged_data, expected_reports)
+        dashboard = _publish(analysis, output, staged_data, shell, dataset=dataset)
+    return analysis, dashboard
+
+
+def publish_release(
+    data_dir: Path, release_root: Path, *, activate: bool = False,
+    include_tender_clock_audit: bool = False, include_tender_closing_date_audit: bool = False,
+    include_award_contract_period_audit: bool = False, include_source_amount_syntax_audit: bool = False,
+    include_tender_notice_order_audit: bool = False, include_award_tender_chronology_audit: bool = False,
+    include_award_notice_budget_audit: bool = False, include_award_bid_reference_audit: bool = False,
+    include_award_status_context: bool = False, include_source_amount_conflict_audit: bool = False,
+    include_tender_procurement_mode_audit: bool = False,
+    include_tender_line_item_quantity_audit: bool = False,
+    include_tender_line_item_budget_audit: bool = False,
+    include_awardee_name_conflict_audit: bool = False, include_award_ntp_chronology_audit: bool = False,
+    include_award_publication_chronology_audit: bool = False,
+) -> tuple[str, Path]:
     """Compile and verify a whole edition on staged inputs; activate only if requested."""
+    shell = _load_dashboard_shell()
+    expected_reports = _audit_reports(data_dir, clocks=include_tender_clock_audit,
+                                      dates=include_tender_closing_date_audit, periods=include_award_contract_period_audit,
+                                      amounts=include_source_amount_syntax_audit,
+                                      amount_conflicts=include_source_amount_conflict_audit,
+                                      awardee_name_conflicts=include_awardee_name_conflict_audit,
+                                      procurement_modes=include_tender_procurement_mode_audit,
+                                      line_item_quantities=include_tender_line_item_quantity_audit,
+                                      line_item_budgets=include_tender_line_item_budget_audit,
+                                      ntp_chronology=include_award_ntp_chronology_audit,
+                                      publication_chronology=include_award_publication_chronology_audit,
+                                      notice_order=include_tender_notice_order_audit,
+                                      award_chronology=include_award_tender_chronology_audit,
+                                      award_budget=include_award_notice_budget_audit,
+                                      bid_reference=include_award_bid_reference_audit,
+                                      award_status=include_award_status_context)
     release_root.mkdir(parents=True, exist_ok=True)
     # Use a same-filesystem temporary directory for the final atomic rename.
     with tempfile.TemporaryDirectory(prefix=".stage-", dir=release_root) as work:
@@ -396,14 +584,13 @@ def publish_release(data_dir: Path, release_root: Path, *, activate: bool = Fals
         staged_data = stage / "data"
         staged_data.mkdir(parents=True)
         copy_release_data(data_dir, staged_data)
-        analysis = analyze(staged_data)
-        dataset = dashboard_data(analysis, staged_data)
+        analysis, dataset = _analyze_dashboard_copy(staged_data, expected_reports)
         verified_inputs = json_bytes(dataset["model_inputs"])
         (stage / MODEL_INPUT_NAME).write_bytes(verified_inputs)
         (stage / CASE_INDEX_NAME).write_bytes(json_bytes({
             "schema": CASE_INDEX_SCHEMA, "cases": case_fingerprints(dataset),
         }))
-        publish(analysis, stage / "dashboard", staged_data, dataset=dataset)
+        _publish(analysis, stage / "dashboard", staged_data, shell, dataset=dataset)
         report = json.loads((stage / "dashboard" / "validation.json").read_text(encoding="utf-8"))
         release_id, destination = install_release(
             stage, release_root, report["snapshot_id"], sha256(verified_inputs).hexdigest(),
@@ -416,8 +603,40 @@ def publish_release(data_dir: Path, release_root: Path, *, activate: bool = Fals
 def main() -> None:
     """CLI entrypoint to rebuild all dashboard and review artifacts."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=ROOT / "data")
-    parser.add_argument("--output", type=Path, default=ROOT / "review")
+    parser.add_argument("--data", type=Path, help="Source data directory (default: bundled data)")
+    parser.add_argument("--output", type=Path, help="Direct build output directory (default: review)")
+    parser.add_argument("--include-tender-clock-audit", action="store_true",
+                        help="Include source-only tender closing-clock leads from the explicit input stage")
+    parser.add_argument("--include-tender-closing-date-audit", action="store_true",
+                        help="Include source-only tender closing-date disagreements from the explicit input stage")
+    parser.add_argument("--include-award-contract-period-audit", action="store_true",
+                        help="Include private award contract-period source rows from the explicit input stage")
+    parser.add_argument("--include-source-amount-syntax-audit", action="store_true",
+                        help="Include private source amount-spelling comparisons from the explicit input stage")
+    parser.add_argument("--include-source-amount-conflict-audit", action="store_true",
+                        help="Embed private same-role recorded amount disagreements from the explicit input stage")
+    parser.add_argument("--include-awardee-name-conflict-audit", action="store_true",
+                        help="Embed awardee-name text disagreements from the explicit input stage; keep private")
+    parser.add_argument("--include-tender-procurement-mode-audit", action="store_true",
+                        help="Embed source-only Tender procurement-mode label comparisons; keep the output private")
+    parser.add_argument("--include-tender-line-item-quantity-audit", action="store_true",
+                        help="Embed recorded requested quantities for matching tender lines; keep the output private")
+    parser.add_argument("--include-tender-line-item-budget-audit", action="store_true",
+                        help="Embed recorded item budgets for matching tender lines; keep the output private")
+    parser.add_argument("--include-award-ntp-chronology-audit", action="store_true",
+                        help="Embed private same-row Award Date and Notice to Proceed Date comparisons")
+    parser.add_argument("--include-award-publication-chronology-audit", action="store_true",
+                        help="Embed private same-row Award Date and Published Date(Award) comparisons")
+    parser.add_argument("--include-tender-notice-order-audit", action="store_true",
+                        help="Embed private tender notice-order source rows; keep the output private")
+    parser.add_argument("--include-award-tender-chronology-audit", action="store_true",
+                        help="Embed private award-date versus tender-closing source rows; keep the output private")
+    parser.add_argument("--include-award-notice-budget-audit", action="store_true",
+                        help="Embed private award amount versus notice budget source rows; keep the output private")
+    parser.add_argument("--include-award-bid-reference-audit", action="store_true",
+                        help="Embed private award-to-bid reference source rows; keep the output private")
+    parser.add_argument("--include-award-status-context", action="store_true",
+                        help="Embed recorded award notice labels and source citations; keep the output private")
     parser.add_argument("--release-root", type=Path, help="Install a verified, immutable edition here")
     activation = parser.add_mutually_exclusive_group()
     activation.add_argument("--activate", action="store_true", help="Activate the newly verified edition")
@@ -425,16 +644,73 @@ def main() -> None:
     args = parser.parse_args()
     if (args.activate or args.activate_existing) and args.release_root is None:
         parser.error("--activate and --activate-existing require --release-root")
+    audited = (args.include_tender_clock_audit or args.include_tender_closing_date_audit
+               or args.include_award_contract_period_audit or args.include_source_amount_syntax_audit
+               or args.include_tender_notice_order_audit or args.include_award_tender_chronology_audit
+               or args.include_award_notice_budget_audit or args.include_award_bid_reference_audit
+               or args.include_award_status_context or args.include_source_amount_conflict_audit
+               or args.include_awardee_name_conflict_audit or args.include_award_ntp_chronology_audit
+               or args.include_award_publication_chronology_audit
+               or args.include_tender_line_item_quantity_audit
+               or args.include_tender_line_item_budget_audit
+               or args.include_tender_procurement_mode_audit)
+    if audited:
+        if args.activate_existing:
+            parser.error("Audit flags cannot modify an existing release")
+        if args.output is not None and args.release_root is not None:
+            parser.error("Audit flags require exactly one destination: --output or --release-root")
+        if args.data is None or (args.output is None and args.release_root is None):
+            parser.error("Audit flags require explicit --data and --output or --release-root")
+    data_dir = args.data if args.data is not None else ROOT / "data"
+    output = args.output if args.output is not None else ROOT / "review"
     if args.activate_existing:
         activate_release(args.release_root, args.activate_existing)
         print(f"Activated {args.activate_existing}; restart the app to change editions.")
         return
     if args.release_root is not None:
-        release_id, destination = publish_release(args.data, args.release_root, activate=args.activate)
+        release_id, destination = publish_release(
+            data_dir, args.release_root, activate=args.activate,
+            include_tender_clock_audit=args.include_tender_clock_audit,
+            include_tender_closing_date_audit=args.include_tender_closing_date_audit,
+            include_award_contract_period_audit=args.include_award_contract_period_audit,
+            include_source_amount_syntax_audit=args.include_source_amount_syntax_audit,
+            include_source_amount_conflict_audit=args.include_source_amount_conflict_audit,
+            include_awardee_name_conflict_audit=args.include_awardee_name_conflict_audit,
+            include_tender_procurement_mode_audit=args.include_tender_procurement_mode_audit,
+            include_tender_line_item_quantity_audit=args.include_tender_line_item_quantity_audit,
+            **({"include_tender_line_item_budget_audit": True} if args.include_tender_line_item_budget_audit else {}),
+            include_award_ntp_chronology_audit=args.include_award_ntp_chronology_audit,
+            include_award_publication_chronology_audit=args.include_award_publication_chronology_audit,
+            include_tender_notice_order_audit=args.include_tender_notice_order_audit,
+            include_award_tender_chronology_audit=args.include_award_tender_chronology_audit,
+            include_award_notice_budget_audit=args.include_award_notice_budget_audit,
+            include_award_bid_reference_audit=args.include_award_bid_reference_audit,
+            include_award_status_context=args.include_award_status_context,
+        )
         print(f"{release_id} {destination}")
         return
-    analysis = analyze(args.data)
-    print(publish(analysis, args.output, args.data))
+    shell = _load_dashboard_shell()
+    if audited:
+        analysis, dashboard = _publish_audited_dashboard(
+            data_dir, output, shell, clocks=args.include_tender_clock_audit,
+            dates=args.include_tender_closing_date_audit, periods=args.include_award_contract_period_audit,
+            amounts=args.include_source_amount_syntax_audit, notice_order=args.include_tender_notice_order_audit,
+            award_chronology=args.include_award_tender_chronology_audit,
+            award_budget=args.include_award_notice_budget_audit,
+            bid_reference=args.include_award_bid_reference_audit,
+            **({"award_status": True} if args.include_award_status_context else {}),
+            **({"amount_conflicts": True} if args.include_source_amount_conflict_audit else {}),
+            **({"awardee_name_conflicts": True} if args.include_awardee_name_conflict_audit else {}),
+            **({"procurement_modes": True} if args.include_tender_procurement_mode_audit else {}),
+            **({"line_item_quantities": True} if args.include_tender_line_item_quantity_audit else {}),
+            **({"line_item_budgets": True} if args.include_tender_line_item_budget_audit else {}),
+            **({"ntp_chronology": True} if args.include_award_ntp_chronology_audit else {}),
+            **({"publication_chronology": True} if args.include_award_publication_chronology_audit else {}),
+        )
+    else:
+        analysis = analyze(data_dir)
+        dashboard = _publish(analysis, output, data_dir, shell)
+    print(dashboard)
     for label, model_name in [("awards", "award"), ("tenders", "tender"), ("DPWH projects", "dpwh")]:
         model = analysis[model_name]
         flags = analysis["metrics"][model_name]["n_flags"]

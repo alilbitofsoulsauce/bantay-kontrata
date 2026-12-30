@@ -22,13 +22,13 @@ ARCHIVE_COLUMNS = [
 TENDER_EVIDENCE = [
     "bid_reference", "approved_budget_php", "published_date", "closing_date", "procurement_mode",
     "bid_notice_status", "official_notice_link", "observed_official_awards",
-    "observed_official_award_total_php", "observed_award_total_to_abc",
+    "observed_official_award_total_php", "observed_award_total_to_abc", "award_aggregate_status",
 ]
 OFFICIAL_EVIDENCE = [
     "official_award_reference", "bid_reference", "award_published_date", "official_procurement_mode",
     "published_date", "closing_date", "procurement_mode", "approved_budget_php", "notice_window_days",
     "bid_notice_status", "official_notice_link", "observed_official_awards",
-    "observed_official_award_total_php", "observed_award_total_to_abc",
+    "observed_official_award_total_php", "observed_award_total_to_abc", "award_aggregate_status",
 ]
 
 
@@ -127,10 +127,12 @@ def reconcile_awards(archive, official):
 def tender_award_totals(official):
     approved = official.loc[official.bid_reference.ne(""), ["bid_reference", "contract_amount_php"]].copy()
     approved["amount_cents"] = approved.contract_amount_php.map(cents)
-    sums = approved.groupby("bid_reference").amount_cents.agg(["count", "sum"]).reset_index()
-    return sums.assign(observed_official_award_total_php=sums["sum"] / 100).rename(
-        columns={"count": "observed_official_awards"}
-    ).drop(columns="sum")
+    # Count linked award records even if a prepared row has no usable amount.
+    sums = approved.groupby("bid_reference").amount_cents.agg(["size", "count", "sum"]).reset_index()
+    complete = sums["count"].eq(sums["size"])
+    return sums.assign(observed_official_award_total_php=(sums["sum"] / 100).where(complete)).rename(
+        columns={"size": "observed_official_awards"}
+    ).drop(columns=["count", "sum"])
 
 
 def build_integrated_data(data_dir=ROOT / "data"):
@@ -162,10 +164,13 @@ def build_integrated_data(data_dir=ROOT / "data"):
     tenders = tenders.merge(tender_award_totals(official), on="bid_reference", how="left", validate="one_to_one")
     tenders["observed_official_awards"] = tenders.observed_official_awards.fillna(0).astype(int)
     status = tenders.get("award_aggregate_status", pd.Series("not_assessed", index=tenders.index))
-    incomplete = status.eq("incomplete_due_to_unresolved_awards")
-    tenders["award_aggregate_status"] = status.where(incomplete, tenders.observed_official_awards.gt(0).map({
+    observed = tenders.observed_official_awards.gt(0)
+    incomplete = status.eq("incomplete_due_to_unresolved_awards") | (
+        observed & tenders.observed_official_award_total_php.isna()
+    )
+    tenders["award_aggregate_status"] = observed.map({
         True: "observed_in_extract", False: "not_observed_in_extract",
-    }))
+    }).mask(incomplete, "incomplete_due_to_unresolved_awards")
     tenders.loc[incomplete, "observed_official_award_total_php"] = float("nan")
     tenders["observed_award_total_to_abc"] = tenders.observed_official_award_total_php / tenders.approved_budget_php
 

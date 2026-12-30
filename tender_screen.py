@@ -7,7 +7,7 @@ from screen import MIN_PEERS, compare_stress_scenarios, evaluate, fit_screen, st
 
 TENDER_FEATURES = {
     "budget_log_ratio": "Budget vs. recent peers",
-    "window_log_ratio": "Bid window vs. recent peers",
+    "window_log_ratio": "Portal interval vs. recent peers",
     "prior_mode_share": "Prior tenders in this procurement mode",
     "prior_class_share": "Prior tenders in this classification",
     "days_to_quarter_end": "Days to quarter end",

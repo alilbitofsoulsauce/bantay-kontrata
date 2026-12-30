@@ -17,7 +17,7 @@ import re
 import sqlite3
 import sys
 import threading
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 from urllib.parse import urlsplit
 
 from flask import Flask, Response, jsonify, request
@@ -41,6 +41,25 @@ FIELD_LIMITS = {"reviewer": 80, "evidence_url": 650, "evidence_ref": 200, "notes
 MAX_BODY_SIZE = 32 * 1024 * 1024
 HTML_ROOT = '<html lang="en">'
 DATA_SCRIPT = '<script id="dataset" type="application/json">'
+MODEL_INPUT_NOTICE_BODY_OPEN = re.compile(
+    r"""(?:</head\s*>|<html lang="en" data-review-store="server" data-review-mode="[^"]+">)"""
+    r"""\s*<body(?=[\s>])(?:[^<>"']|"[^"<>]*"|'[^'<>]*')*>""",
+    re.IGNORECASE,
+)
+LEGACY_MODEL_INPUT_NOTICE = (
+    '<aside id="legacyModelInputNotice" class="case-note" aria-label="Live scoring provenance">'
+    "This dashboard has no model-input record. Live scoring may be available, "
+    "but its inputs are not verified against this snapshot.</aside>"
+)
+MISMATCH_MODEL_INPUT_NOTICE = (
+    '<aside id="mismatchedModelInputNotice" class="case-note" aria-label="Live scoring provenance">'
+    "Live scoring unavailable: this server could not verify that its model inputs match this saved snapshot. "
+    "You can still review the saved snapshot.</aside>"
+)
+MODEL_INPUT_NOTICES = {
+    "legacy_unverified": LEGACY_MODEL_INPUT_NOTICE,
+    "mismatch": MISMATCH_MODEL_INPUT_NOTICE,
+}
 
 VALID_XAI_KINDS = {"award", "tender", "dpwh"}
 DEFAULT_HISTORY_LIMIT = 50
@@ -305,17 +324,35 @@ def load_dashboard(path: Path) -> tuple[str, str, set[str]]:
     return snapshot.served_html, snapshot.snapshot_id, snapshot.keys
 
 
-def connect(db_path: Path) -> sqlite3.Connection:
-    """Open an autocommit SQLite connection with busy timeout."""
-    return sqlite3.connect(db_path, timeout=5, isolation_level=None)
+def connect(db_path: Path, *, mode: Literal["ro", "rw", "rwc"]) -> sqlite3.Connection:
+    """Open an autocommit SQLite connection with an explicit access mode."""
+    uri = db_path.absolute().as_uri() + f"?mode={mode}"
+    return sqlite3.connect(uri, uri=True, timeout=5, isolation_level=None)
 
 
-def check_database_ready(db_path: Path) -> bool:
-    """Run a lightweight SELECT 1 probe against the SQLite store."""
+def check_database_ready(db_path: Path, snapshot_id: str) -> bool:
+    """Check the existing review schema and active snapshot without opening a writer."""
+    # These fixed table and column names are the minimum used by the review routes.
+    required = {
+        "review_snapshots": "snapshot_id, revision",
+        "review_entries": "snapshot_id, case_key, entry",
+        "review_case_versions": "snapshot_id, case_key, evidence_fingerprint",
+        "review_changes": "snapshot_id, revision, recorded_at, source, entries",
+    }
     try:
-        with closing(connect(db_path)) as db:
-            return db.execute("SELECT 1").fetchone() == (1,)
-    except (OSError, sqlite3.Error):
+        uri = db_path.resolve(strict=True).as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=0.25, isolation_level=None)) as db:
+            db.execute("BEGIN")
+            tables = {row[0] for row in db.execute(
+                "SELECT name FROM main.sqlite_master WHERE type = 'table' AND rootpage > 0 "
+                "AND name IN (?, ?, ?, ?)", tuple(required),
+            )}
+            if tables != set(required):
+                return False
+            for table, columns in required.items():
+                db.execute(f"SELECT {columns} FROM main.{table} LIMIT 0")
+            return read_revision(db, snapshot_id) >= 0
+    except (OSError, RuntimeError, ValueError, sqlite3.Error):
         return False
 
 
@@ -325,7 +362,7 @@ def initialize_store(
     """Create review tables if missing and verify integrity of existing rows."""
     try:
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(connect(db_path)) as db, db:
+        with closing(connect(db_path, mode="rwc")) as db, db:
             if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                 raise RuntimeError("SQLite reported an integrity error")
             db.executescript("""
@@ -540,8 +577,13 @@ def review_case_history(db: sqlite3.Connection, snapshot: DashboardSnapshot, cas
             comparison = "not_in_current_queue"
         elif older_fingerprint is None:
             comparison = "comparison_unknown"
+        elif active_fingerprint != older_fingerprint:
+            comparison = "needs_re_review"
+        elif case_key.startswith("dpwh:"):
+            # The v1 DPWH fingerprint omits exported target/actual dates and schedule variance.
+            comparison = "comparison_unknown"
         else:
-            comparison = "same_evidence_fields" if active_fingerprint == older_fingerprint else "needs_re_review"
+            comparison = "same_evidence_fields"
         try:
             review = json.loads(raw)
         except (ValueError, RecursionError) as error:
@@ -614,6 +656,8 @@ def _register_xai_routes(app: Flask, xai_provider: XAIProvider) -> None:
         engine = xai_provider.get_engine()
         try:
             return jsonify(handler(engine, payload))
+        except FloatingPointError as error:
+            raise XAIEngineUnavailableError("The model explanation could not be verified.") from error
         except (KeyError, TypeError, ValueError) as error:
             return jsonify(error=str(error)), 400
 
@@ -703,8 +747,14 @@ def create_app(
     root = release_root if release_root is not None else os.environ.get("BANTAY_RELEASE_ROOT", "").strip()
     manifest, release_id = None, None
     if root:
+        selected_root = Path(root).expanduser()
+        if (config.review_mode != "demo" and
+                config.db_path.resolve().is_relative_to(selected_root.resolve())):
+            raise RuntimeError(
+                "Review database must be outside the selected release root. Choose another review database path."
+            )
         try:
-            directory, release_id, manifest = active_release(Path(root).expanduser())
+            directory, release_id, manifest = active_release(selected_root)
         except (OSError, ValueError) as error:
             raise RuntimeError(f"Cannot verify the selected release: {error}") from error
         config = replace(config, dashboard_path=directory / DASHBOARD_PATH, data_dir=directory / "data")
@@ -775,6 +825,12 @@ def create_app(
             ).fetchone() is not None
         )
 
+    @app.before_request
+    def require_matching_xai_snapshot():
+        requested = request.headers.get("X-Bantay-Snapshot")
+        if request.path.startswith("/api/xai/") and requested is not None and requested != snapshot.snapshot_id:
+            return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
+
     @app.after_request
     def stamp_live_version(response: Response) -> Response:
         if request.path.startswith("/api/xai/"):
@@ -788,14 +844,23 @@ def create_app(
 
     @lru_cache(maxsize=3)
     def dashboard_document(mode: str) -> bytes:
-        return snapshot.served_html.replace(
+        document = snapshot.served_html.replace(
             'data-review-store="server">',
             f'data-review-store="server" data-review-mode="{mode}">', 1,
-        ).encode("utf-8")
+        )
+        notice = MODEL_INPUT_NOTICES.get(release_info["verification"])
+        if notice is not None:
+            # The retained dashboard may not understand release metadata. Never edit its embedded dataset.
+            dataset_at = document.find(DATA_SCRIPT)
+            body = MODEL_INPUT_NOTICE_BODY_OPEN.search(document, 0, dataset_at) if dataset_at > 0 else None
+            if body is not None and not body.group().endswith("/>"):
+                at = body.end()
+                document = document[:at] + notice + document[at:]
+        return document.encode("utf-8")
 
     @lru_cache(maxsize=3)
     def dashboard_gzip(mode: str) -> bytes:
-        # Only the static snapshot and a fixed review-mode marker are here.
+        # Only the static snapshot and fixed server-provided markup are here.
         # Review notes, credentials and APIs do not use this compression path.
         return gzip.compress(dashboard_document(mode), compresslevel=5, mtime=0)
 
@@ -812,7 +877,7 @@ def create_app(
     @app.get("/api/health")
     def health():
         mode = review_access_mode()
-        is_db_ready = mode == "demo" or check_database_ready(config.db_path)
+        is_db_ready = mode == "demo" or check_database_ready(config.db_path, snapshot.snapshot_id)
         payload = {
             "status": "ok" if is_db_ready else "degraded",
             "snapshot_id": snapshot.snapshot_id,
@@ -835,7 +900,9 @@ def create_app(
             if requested != snapshot.snapshot_id:
                 return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
             return jsonify(schema=REVIEW_SCHEMA, snapshot_id=requested, revision=0, entries=[])
-        with closing(connect(config.db_path)) as db, db:
+        if not is_digest(requested):
+            return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
+        with closing(connect(config.db_path, mode="ro")) as db, db:
             db.execute("BEGIN")
             if not archive_exists(db, requested):
                 return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
@@ -865,7 +932,7 @@ def create_app(
             if requested != snapshot.snapshot_id:
                 return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
             return jsonify(snapshot_id=requested, history=[])
-        with closing(connect(config.db_path)) as db, db:
+        with closing(connect(config.db_path, mode="ro")) as db, db:
             db.execute("BEGIN")
             if not archive_exists(db, requested):
                 return jsonify(error=SNAPSHOT_MISMATCH_ERROR), 409
@@ -878,7 +945,7 @@ def create_app(
             return denial
         editions = []
         if review_access_mode() != "demo":
-            with closing(connect(config.db_path)) as db:
+            with closing(connect(config.db_path, mode="ro")) as db:
                 editions = [row[0] for row in db.execute(
                     "SELECT snapshot_id FROM review_snapshots WHERE revision > 0 AND snapshot_id != ? "
                     "ORDER BY rowid DESC LIMIT 100", (snapshot.snapshot_id,),
@@ -894,7 +961,7 @@ def create_app(
             return jsonify(error="Send one exact case key."), 400
         history = []
         if review_access_mode() != "demo":
-            with closing(connect(config.db_path)) as db:
+            with closing(connect(config.db_path, mode="ro")) as db:
                 history = review_case_history(db, snapshot, case_key)
         return jsonify(case_key=case_key, edition_history=history)
 
@@ -923,7 +990,7 @@ def create_app(
         except ValueError as error:
             return jsonify(error=str(error)), 400
 
-        with closing(connect(config.db_path)) as db, db:
+        with closing(connect(config.db_path, mode="rw")) as db, db:
             db.execute("BEGIN IMMEDIATE")
             revision = read_revision(db, snapshot.snapshot_id)
             if revision != expected:
@@ -973,6 +1040,13 @@ def main() -> None:
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
+    if (args.dashboard is not None or args.data_dir is not None) and (
+        args.release_root is not None or os.environ.get("BANTAY_RELEASE_ROOT", "").strip()
+    ):
+        parser.error(
+            "Choose one dashboard source: omit --dashboard and --data-dir to use the sealed release, "
+            "or omit --release-root and unset BANTAY_RELEASE_ROOT to use explicit paths."
+        )
     try:
         explicit_mode = os.environ.get("BANTAY_REVIEW_MODE", "").strip()
         if not explicit_mode and not os.environ.get("BANTAY_REVIEW_TOKEN", "").strip():

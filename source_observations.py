@@ -7,10 +7,14 @@ from collections import Counter
 from datetime import datetime, timezone
 from hashlib import file_digest
 import json
+import math
 import re
 from shutil import copy2
+import stat
 
 import pandas as pd
+
+from tender_closing_clock_audit import _DECODED, _edition_key, _manifest
 
 
 OBSERVATIONS_FILE = "source_observations.jsonl"
@@ -48,28 +52,110 @@ def edition_key(entry):
     return entry["release"], entry["source_sha256"]
 
 
-def load_observations(base, line_file, columns, files, read_csv, number_id):
-    """Load authoritative observations when available, or bootstrap legacy data."""
+def parse_evidence_object(raw):
+    """Read one unambiguous JSON object, including any nested metadata."""
+    def object_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate field in source evidence JSON.")
+            result[key] = value
+        return result
+
+    def finite_number(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("Non-finite number in source evidence JSON.")
+        return value
+
+    result = json.loads(raw, object_pairs_hook=object_fields,
+                        parse_constant=finite_number, parse_float=finite_number)
+    if not isinstance(result, dict):
+        raise ValueError("Expected a source evidence JSON object.")
+    return result
+
+
+def _case_and_publication(values, number_id, date_from_source):
+    return {
+        "case_ids": {
+            kind: f"philgeps:{kind}:{identifier}"
+            for field, kind in CASE_PREFIX.items() if (identifier := number_id(values[field]))
+        },
+        "publication_dates": {
+            field: date_from_source(values[field]) or None
+            for field in ("published_date", "award_published_date")
+        },
+    }
+
+
+def load_observations(base, line_file, columns, provenance, read_csv, number_id, date_from_source):
+    """Load the observation archive; only legacy projected bases may bootstrap from CSV."""
+    files = provenance.get("files")
+    if not isinstance(files, list):
+        raise ValueError("The base manifest has no edition list.")
     archive = base / OBSERVATIONS_FILE
-    editions = {edition_key(entry): entry for entry in files}
-    if len(editions) != len(files):
-        raise ValueError("The base snapshot contains duplicate release editions.")
     records = []
-    if archive.exists():
+    try:
+        archive_stat = archive.lstat()
+    except FileNotFoundError:
+        archive_stat = None
+    if archive_stat is not None:
+        if (not stat.S_ISREG(archive_stat.st_mode)
+                or getattr(archive_stat, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError("The base source observation archive must be a regular file, not a link.")
+        version = provenance.get("evidence_schema_version")
+        if type(version) is not int or version != 1 or not files:
+            raise ValueError("The source observation archive requires a supported, versioned manifest.")
+        metadata = _manifest(files)
+        # Only decoded editions can be compared across release aliases. Legacy
+        # projected cells may differ (CSV escaping) even with the same file digest.
+        decoded = Counter(key[1] for key, (_, origin, _, _) in metadata.items() if origin == _DECODED)
+        aliases = {digest: {} for digest, count in decoded.items() if count > 1}
+        fields = {*SOURCE_FIELDS, "observed_at", "value_origin", "case_ids", "publication_dates", "values"}
+        value_fields = set(columns)
         with archive.open(encoding="utf-8") as handle:
             for line in handle:
-                event = json.loads(line)
-                edition = event["source_release"], event["source_sha256"]
-                if edition not in editions:
+                event = parse_evidence_object(line)
+                if event.keys() != fields:
+                    raise ValueError("A source observation has an unsupported event schema.")
+                edition = _edition_key(event["source_release"], event["source_sha256"])
+                if edition not in metadata:
                     raise ValueError("A source observation is missing its edition in the base manifest.")
-                number = number_id(event["source_record_number"])
-                if not number:
+                _, origin, stamp, national = metadata[edition]
+                if event["value_origin"] != origin or event["observed_at"] != stamp:
+                    raise ValueError("A source observation does not match its edition provenance.")
+                number = event["source_record_number"]
+                if not isinstance(number, str) or not re.fullmatch(r"[1-9][0-9]*", number):
                     raise ValueError("A source observation is missing a valid source row number.")
+                if national is not None and (len(number), number) > (len(str(national)), str(national)):
+                    raise ValueError("A source observation exceeds its edition's source row count.")
                 values = event["values"]
-                if set(values) != set(columns) or not all(isinstance(v, str) for v in values.values()):
+                if (not isinstance(values, dict) or values.keys() != value_fields
+                        or not all(isinstance(v, str) for v in values.values())):
                     raise ValueError("A source observation has an unsupported field schema.")
-                records.append((*edition, number, *(values[field] for field in columns)))
+                derived = _case_and_publication(values, number_id, date_from_source)
+                if any(event[field] != expected for field, expected in derived.items()):
+                    raise ValueError("A source observation's derived metadata does not match its cells.")
+                cells = tuple(values[field] for field in columns)
+                if origin == _DECODED and edition[1] in aliases:
+                    rows = aliases[edition[1]]
+                    if rows.setdefault(number, cells) != cells:
+                        raise ValueError("Decoded release aliases disagree on a source row.")
+                records.append((*edition, number, *cells))
+        for (_, digest), (count, origin, _, _) in metadata.items():
+            if origin == _DECODED and digest in aliases and len(aliases[digest]) != count:
+                raise ValueError("Decoded release aliases have different source row coverage.")
     else:
+        # Export escaping is lossy (e.g. -x and '-x have the same CSV spelling).
+        # An edition checksum or logical row cannot recover the decoded cell.
+        if "evidence_schema_version" in provenance or any(
+            entry.get("value_origin", "legacy_csv_projection") != "legacy_csv_projection"
+            for entry in files
+        ):
+            raise ValueError(
+                "The base snapshot requires source_observations.jsonl; "
+                "projected CSV cannot replace the source observation archive."
+            )
         by_release = {}
         for entry in files:
             release, digest = edition_key(entry)
@@ -87,7 +173,7 @@ def load_observations(base, line_file, columns, files, read_csv, number_id):
     frame = pd.DataFrame(records, columns=[*SOURCE_FIELDS, *columns])
     if frame.duplicated(SOURCE_FIELDS).any():
         raise ValueError("The base snapshot repeats an edition-specific source row.")
-    expected = {key: entry["count"]["tagum_line_item_rows"] for key, entry in editions.items()}
+    expected = {edition_key(entry): entry["count"]["tagum_line_item_rows"] for entry in files}
     if Counter(zip(frame.source_release, frame.source_sha256)) != expected:
         raise ValueError("The base observation counts do not match the edition manifest.")
     return frame
@@ -102,14 +188,7 @@ def write_observations(path, rows, columns, files, number_id, date_from_source):
                 **{field: row[field] for field in SOURCE_FIELDS},
                 "observed_at": edition.get("observed_at"),
                 "value_origin": edition.get("value_origin", "legacy_csv_projection"),
-                "case_ids": {
-                    CASE_PREFIX[field]: f"philgeps:{CASE_PREFIX[field]}:{identifier}"
-                    for field in CASE_PREFIX if (identifier := number_id(row[field]))
-                },
-                "publication_dates": {
-                    field: date_from_source(row[field]) or None
-                    for field in ("published_date", "award_published_date")
-                },
+                **_case_and_publication(row, number_id, date_from_source),
                 "values": {field: row[field] for field in columns},
             }
             handle.write(json.dumps(event, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")

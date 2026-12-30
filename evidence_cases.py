@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import re
 from typing import Any
-from urllib.parse import urlsplit
 
 
 RELATIVE_EVIDENCE_PATH = Path("official/evidence_cases.json")
@@ -43,21 +42,15 @@ def _text_fields(obj: dict[str, Any], fields: tuple[str, ...], where: str) -> No
             raise ValueError(f"{where}.{key}: expected nonempty text")
 
 
-def _official_url(url: str, where: str) -> None:
-    try:
-        parts = urlsplit(url)
-        if (
-            parts.scheme != "https"
-            or not (parts.hostname or "").endswith(".gov.ph")
-            or not parts.path
-            or parts.username is not None
-            or parts.password is not None
-            or parts.port not in (None, 443)
-            or any(char.isspace() for char in url)
-        ):
-            raise ValueError("not a government HTTPS document URL")
-    except ValueError as exc:
-        raise ValueError(f"{where}: expected a Philippine government HTTPS document URL") from exc
+def _official_notice_url(reference: str, url: str, where: str) -> None:
+    # Keep the packet's declared notice identity bound to the URL shown to reviewers.
+    if not re.fullmatch(r"[1-9][0-9]{0,29}", reference):
+        raise ValueError(f"{where}.official_reference: expected a canonical positive notice reference")
+    if url not in (
+        "https://notices.philgeps.gov.ph/GEPSNONPILOT/Tender/PrintableBidNoticeAbstractUI.aspx?refid=" + reference,
+        "https://philgeps.gov.ph/Indexes/viewLiveTenderDetails/" + reference,
+    ):
+        raise ValueError(f"{where}.source_url: expected the exact PhilGEPS notice URL for this reference")
 
 
 def _timestamp(value: str, where: str) -> datetime:
@@ -95,7 +88,7 @@ def _validate_cases(data: Any) -> list[dict[str, Any]]:
         if case["source_type"] != "official_notice":
             raise ValueError(f"{where}.source_type: unsupported source type")
         _text_fields(case, source_fields, where)
-        _official_url(case["source_url"], f"{where}.source_url")
+        _official_notice_url(case["official_reference"], case["source_url"], where)
         try:
             checked = date.fromisoformat(case["source_checked_on"])
             if checked.isoformat() != case["source_checked_on"]:

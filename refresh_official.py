@@ -17,7 +17,7 @@ import pandas as pd
 from integration import BUYER, ROOT, TENDER_LOOKUP, build_integrated_data, read_csv
 from source_observations import (
     DISAGREEMENTS_FILE, EXCLUSIONS_FILE, OBSERVATIONS_FILE, SOURCE_FIELDS,
-    disagreement_records, edition_key, load_observations, sha256, stage_curated_assets,
+    disagreement_records, edition_key, load_observations, parse_evidence_object, sha256, stage_curated_assets,
     utc_now, write_json, write_observations,
 )
 
@@ -287,6 +287,25 @@ def identifier_tables(line_items):
         for identifier in withheld_awards for reference in bidrefs_by_award.get(identifier, [])
         if reference in available
     }
+    # An unidentifiable row cannot create an award, but its own awardee and
+    # stated contract amount can make the observed sum for this tender partial.
+    # Never borrow an awardee, amount, or bid identity from another row.
+    payees = ready.awardee.str.casefold()
+    has_payee = payees.str.contains(r"[^\W\d_]") & ~payees.isin({
+        "none", "not applicable", "not available", "not awarded", "not yet awarded",
+        "pending", "unknown", "tbd", "to be determined",
+    })
+    # Do not treat an arbitrary string accepted by money()'s comma removal
+    # as positive evidence. Only ordinary peso amounts at cent precision qualify.
+    stated_amount = line_items.contract_amount_php.map(clean).str.fullmatch(
+        r"(?:₱\s*)?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?"
+    ) & ~ready.contract_amount_php.isin(("", "0.00"))
+    unidentified = (
+        ready.award_reference.eq("") & ready.bid_reference.isin(available)
+        & (ready.award_date.eq("") | ready.award_date.ge(COVERAGE_START))
+        & has_payee & stated_amount
+    )
+    incomplete.update(ready.loc[unidentified, "bid_reference"])
     observed_ref = line_items.bid_reference.map(clean)
     invalid_ref = ~observed_ref.isin(("", "0")) & ready.bid_reference.eq("")
     invalid_link_awards = set(ready.loc[invalid_ref, "award_reference"])
@@ -329,8 +348,25 @@ def write_csv(frame, path):
     safe.to_csv(path, index=False)
 
 
+def _check_decoded_replay(current, incoming, files, key, columns):
+    """If these exact bytes are supplied again, compare all selected decoded rows."""
+    matching = next((
+        release for (release, digest), entry in files.items()
+        if digest == key[1] and entry.get("value_origin") == "decoded_source_cells"
+    ), None)
+    if matching is None:
+        return  # Projected legacy cells are not an original decode.
+    # load_observations already checked all decoded aliases for this digest.
+    rows = current.loc[current.source_release.eq(matching) & current.source_sha256.eq(key[1])]
+    fields = ["source_record_number", *columns]
+    def ordered(frame):
+        return frame.loc[:, fields].sort_values("source_record_number", ignore_index=True)
+    if not ordered(rows).equals(ordered(incoming)):
+        raise ValueError("The supplied extract disagrees with its archived decoded source rows.")
+
+
 def write_snapshot(base_data, source_path, quarter, source_page, destination):
-    if not re.fullmatch(r"20\d{2}Q[1-4]", quarter):
+    if not re.fullmatch(r"20[0-9]{2}Q[1-4]", quarter):
         raise ValueError("Use a release label such as 2026Q3.")
     parsed_url = urlparse(source_page)
     if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
@@ -338,12 +374,15 @@ def write_snapshot(base_data, source_path, quarter, source_page, destination):
     if destination.exists():
         raise ValueError(f"Choose a new output directory. {destination} already exists.")
     base_official = base_data / "official"
-    provenance = json.loads((base_official / "provenance.json").read_text(encoding="utf-8"))
+    provenance = parse_evidence_object((base_official / "provenance.json").read_text(encoding="utf-8"))
     columns = list(COLUMNS.values())
-    current = load_observations(base_official, LINE_FILE, columns, provenance["files"], read_csv, number_id)
+    current = load_observations(
+        base_official, LINE_FILE, columns, provenance, read_csv, number_id, date_from_source,
+    )
     incoming, metadata = source_release(source_path, quarter, source_page)
     files = {edition_key(item): item for item in provenance["files"]}
     key = edition_key(metadata)
+    _check_decoded_replay(current, incoming, files, key, columns)
     repeated = key in files
     if repeated:
         line_items = current

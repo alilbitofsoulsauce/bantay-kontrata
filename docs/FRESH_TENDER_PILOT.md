@@ -43,7 +43,7 @@ Preselect incumbent Isolation Forest, portal-interval lens, and mixed PeerTail. 
 
 ### Existing CLI and its boundary
 
-`blind_tender_review.py` can freeze a verified, *legacy, numeric-reference* dashboard and draw a blinded comparison between **two** methods. See [tested commands](BLIND_TENDER_REVIEW.md). Its four strata include the records in neither of those two queues; that is not a control pool outside three queues. It requires each queue to fill K and its worksheet contains no timing column. Its `--as-of` is a date consistency check, not an archive of when fields actually became visible.
+`blind_tender_review.py` can freeze a verified, *legacy, numeric-reference* dashboard and draw a blinded comparison between **two** methods. See [tested commands](BLIND_TENDER_REVIEW.md). Its four strata include the records in neither of those two queues; that is not a control pool outside three queues. It requires each queue to fill K and its worksheet contains no timing column. Its date-only `--as-of` remains retrospective. The optional [as-seen dashboard receipt](BLIND_TENDER_REVIEW.md#optional-freeze-what-the-coordinator-had-captured-by-a-cutoff) can bind an exact local dashboard dataset to a cutoff. It does not reconstruct what an individual notice originally showed, establish publisher visibility or a legal deadline, or make this a fresh multi-source review. Keep actual effort and adjudication in the [private measurement sidecar](#optional-measure-actual-reviewer-effort), not new columns in the existing worksheet.
 
 **Do not** pass a modern staged manifest to this CLI, strip source prefixes, edit its worksheet columns, invent decimal PhilGEPS IDs, or join two independent sample keys as if they were one sample. For a fresh multi-source, three-method comparison, first require a source-aware roster and review packet (manual coordinator preparation is acceptable): source-explicit evidence identity, common union + controls, distinct opaque review IDs, one frozen evidence bundle per case, separate private mapping and time/adjudication sheet. Keep the mapping away from reviewers. If this is not available, stop after a source/coverage report or use the documented legacy pairwise workflow on a compatible sealed edition. A data intake tool is not a scoring or blinded-evaluation adapter.
 
@@ -54,6 +54,74 @@ Two reviewers independently classify the same source bundles without method, sco
 Report supported leads per K seats, unresolved/pending and underfilled counts, case overlap, abstentions, active minutes and leads per reviewer-hour. A shared case contributes to each queue's potential yield but is adjudicated once per reviewer for actual labor. Show paired differences with overlap removed; unresolved/unsampled cases are not negatives. With partial coverage give logical ranges and, only for a known probability design, design-weighted estimates; these ranges are not confidence intervals. The outside sample is descriptive, not a population fraud-rate or recall estimate. Break results out by source and describe coverage; a new source appearing at the same time as a model change confounds the comparison.
 
 Keep deterministic tie choices as the primary observed result. For s seats tied among n candidates, only if **all n** have been judged and m support follow-up does a hypothetical uniform tie break give expected s*m/n leads from this block (range max(0,s-(n-m)) through min(s,m)). Add the above-cutoff leads separately. If necessary, report a tie-only sensitivity result, not a new deterministic queue.
+
+### Optional: measure actual reviewer effort
+
+Keep the four-column blinded worksheet unchanged. Use a separate private coordinator CSV, one study design per file. Use opaque allocation, reviewer and case IDs rather than names; keep the CSV, mappings, adjudication records and source copies outside the checkout and release.
+
+- **Ranking study (`ranking`):** Same frozen pool and review budget, with the deduplicated union reviewed blind to rank and method. Use the blinded comparison for queue yield. A shared case may count toward both queues’ potential yield; don’t duplicate its actual review time across conditions.
+- **Interface study (`ui`):** Same fixed case pool, evidence, rubric and time cap. Randomize or counterbalance which reviewers see which cases and interfaces, balance order, and avoid repeat exposure to the same case per reviewer. Keep independent adjudicators blind to interface assignment. This doesn’t test which ranking selects better cases.
+
+#### Coordinator check: did both interfaces offer the same evidence?
+
+For a fixed-evidence UI comparison, check the **copies offered**, not whether reviewers cited the same page. The dashboard receipt identifies the dataset; the assignment roster identifies who was assigned each case. Neither identifies the documents in a delivery. This is a manual check, not a new worksheet column or a check performed by `reviewer_measurement.py`.
+
+1. **Before assignment**, freeze a private inventory for each opaque case ID. For every expected document, list its role, version and SHA-256 of the captured bytes, or explicitly mark the item unavailable at freeze. Keep master copies, the inventory and the allocation crosswalk in private coordinator storage outside the checkout and release. Give reviewers only their blinded packets. A matching digest checks bytes, not authorship or when they were first available.
+2. **At handoff**, use each allocation ID to find its expected case inventory. Independently list the items actually offered in that allocation's packet and hash those copies. Compare each packet to the frozen inventory, including unavailable items. Mark **matched** only for the same complete inventory; log extra, omitted or substituted items as **delivery deviations**. If the delivered copies cannot be checked, record **unknown**, not matched. Never overwrite the original inventory to make a later packet match.
+3. **During review**, record separately whether the reviewer could open the material and which version and locator they actually cited. A matched packet does not establish access, complete coverage or a finding. Retain all assignments and report deviations and unknowns by condition; don't attribute the affected contrast to the interface. If measuring source discovery instead, declare that different question before review.
+
+**Synthetic rehearsal.** Case `C7` has notice `N1` and bulletin `B1` (version labels below stand for verified fixture copies). Allocations `Q1` and `Q2` go to different reviewers under A and B. If both packets match the inventory, Q1 may cite N1 and Q2 may cite B1: both deliveries **match**. If Q2 instead receives a later bulletin `B2` or lacks B1, record a **delivery deviation** for Q2 even if both reviewers cite N1. Keep Q2 assigned; this is neither an interface gain nor evidence of no discrepancy.
+
+#### Record attempts and check assignment coverage
+
+Predefine what `A` and `B` mean; the tool does not assign conditions. Run from the repository root:
+
+~~~shell
+python -B tools/reviewer_measurement.py --attempts PRIVATE_FOLDER/reviewer-attempts.csv
+~~~
+
+Use the exact header below. Each allocation ID is unique; case and reviewer IDs may repeat across allocations.
+
+~~~text
+design,condition,allocation_id,reviewer_id,case_id,attempt_status,elapsed_seconds,coordinator_disposition,source_version,source_sha256,evidence_locator,unsupported_assertion,coverage
+~~~
+
+- Include source-checking time in actual positive whole seconds for `completed`, `inconclusive`, `timeout` and `abandoned`. For `not_started`, leave time and all three source fields blank; use `unresolved` and set `unsupported_assertion` and `coverage` to `unknown`.
+- Only completed attempts can be `confirmed_discrepancy` or `not_confirmed`; otherwise use `unresolved`. Confirmation follows independent adjudication and requires a source version, its SHA-256 and a locator (such as page or field). `not_confirmed` is not a verified negative. The tool checks entries, not the documents or their authenticity.
+- Assess unsupported assertions separately (`yes`, `no`, `unknown`) from coverage (`complete`, `partial`, `none`, `unknown`). Inconclusive or missing evidence is not automatically an unsupported assertion.
+
+The JSON reports actual logged work overall and by condition, including elapsed time, coverage, unsupported assertions and distinct cases with a confirmed discrepancy. Distinct-case subtotals can overlap. Minutes per confirmed case use all logged attempt time, including unsuccessful attempts; the ratio is `null` (unknown), not zero, if no case was confirmed. Disclose missing attempt logs separately. The sidecar does not estimate a comparative effect, establish wrongdoing or supply a pilot verdict.
+
+**Optional: check the attempt log against the assignment roster.** Keep the predeclared roster private alongside the attempt log. Use the exact roster header `design,condition,allocation_id,reviewer_id,case_id`, with one row per assignment. Run:
+
+~~~shell
+python -B tools/reviewer_measurement.py --attempts PRIVATE_FOLDER/reviewer-attempts.csv --roster PRIVATE_FOLDER/reviewer-roster.csv
+~~~
+
+A roster row is an assignment, not a started review. Every logged row must match a roster assignment; unassigned or mismatched rows are rejected. The extra `roster` report lists assigned, logged, missing and explicitly `not_started` allocations overall and for `A` and `B`. The usual `attempts` count still counts only logged starts. A missing log is not a known non-start, zero minutes or a negative outcome. `coverage_complete` means that every assignment has a log row, not that every review was completed or the evidence was sufficient. Assignment-based rates count only logged confirmations; effort still uses logged attempts. Omitting `--roster` preserves the original report. Neither mode changes the blinded worksheet or determines whether a queue or interface works better.
+
+#### Did the evidence support the reason the record was flagged?
+
+Before review, the coordinator freezes one criterion per assignment. Give it an opaque `criterion_id` and keep its definition, applicable case, source editions, required fields and amendment rules in a private key. For a timing flag, for example, the question might be whether the portal and the final applicable notice give different **submission deadlines**. A short posting interval, or a different date for bid opening, does not answer that question. Do not change the criterion to fit a discrepancy found later.
+
+Keep the flag plan and key out of the reviewer packets. Reviewers get the same blinded worksheet and evidence as before, without the flag, rank or criterion. Once their decisions and citations are frozen, the coordinator compares each cited discrepancy with the original criterion. Keep any useful discrepancy in the ordinary report even when it does not explain the flag.
+
+Run the optional report with all four files:
+
+~~~shell
+python -B tools/reviewer_measurement.py --attempts PRIVATE_FOLDER/reviewer-attempts.csv --roster PRIVATE_FOLDER/reviewer-roster.csv --flag-plan PRIVATE_FOLDER/flag-plan.csv --flag-adjudications PRIVATE_FOLDER/flag-adjudications.csv
+~~~
+
+The plan header is `design,condition,allocation_id,reviewer_id,case_id,criterion_id`. Include every roster assignment once. The adjudication file uses the same header followed by `,outcome`; it can omit assignments not adjudicated. Use one of these outcomes:
+
+- `matched`: the cited discrepancy meets the frozen criterion. `unrelated_discrepancy`: the cited discrepancy is real but concerns something else. Both require a completed, coordinator-confirmed discrepancy, a version, digest and locator, and partial or complete coverage. An unrelated discrepancy leaves the flagged question unresolved.
+- `assessed_no_match`: a completed, cited review with complete coverage is logged as `not_confirmed`. This records what the review did not support, not proof of compliance. Use `unassessed` (or omit the adjudication row) if the criterion cannot be judged, including when a relevant amendment is missing.
+
+**Synthetic example:** Three assignments cover three distinct cases. In the first, the applicable notice confirms a deadline discrepancy. In the second, the reviewer confirms an amount discrepancy unrelated to the deadline. The third lacks the necessary amendment. The ordinary result is **two cases with a supported discrepancy**. The flag-specific result is **one match in three assignments** (33.3 per 100 assigned), one unrelated discrepancy and one unassessed. Only one citation per assignment is classified; the latter two assignments do not establish whether the deadline flag was correct.
+
+**Private coordinator example:** The same bid and clock rule can produce separate leads for October 19 and October 20. If the frozen criterion concerns October 19, a verified citation that supports only October 20 is `unrelated_discrepancy`. It does not rule out the October 19 lead, especially if that evidence was unavailable. Freeze the exact source versions and locators offered for the criterion in the private key, not in the blinded worksheet or aggregate report.
+
+The `flag_adjudication` report gives outcome counts and matches per 100 assigned, overall and by condition. Missing adjudications stay in the denominator; an empty group has no rate. The report checks the file relationships, not the documents, when the plan was frozen or whether reviewers received the same evidence. It does not measure corruption, detector accuracy or prospective performance.
 
 **Promotion gate:** before unblinding, choose an operationally meaningful minimum improvement in supported leads per fixed budget and a time ceiling. Do not switch if evidence is incomplete, methods tie, the gain disappears with plausible unresolved or tie outcomes, one source drives an unexplained shift, or reviewer-time tradeoffs exceed the agreed cap. Replicate a useful advantage on a second untouched chronological period. Until then preserve the incumbent and report experimental lenses separately.
 

@@ -46,6 +46,7 @@ def validate(mode):
             snapshot = validation.get("snapshot_id")
             if not snapshot:
                 raise SystemExit("The validation report did not identify its snapshot.")
+            run("tools/verify_xai.py", str(html))
             print(f"Verified scratch rebuild: snapshot={snapshot}, dashboard={html.stat().st_size} bytes.")
 
 

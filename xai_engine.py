@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 import json
 from itertools import combinations, product
 from pathlib import Path
@@ -23,7 +24,9 @@ from screen import (
     SEED,
     TEST_FROM,
     TREES,
+    XAI_DIGITS,
     ExtendedForest,
+    attribution_lead,
     award_prior_context,
     explain_paths,
     local_diffi as compute_local_diffi,
@@ -31,6 +34,7 @@ from screen import (
     run_screen,
     score_cutoff,
     strict_prior_window,
+    top_tree_shap_labels,
 )
 from tender_screen import EVALUATION_START, TENDER_FEATURES, comparable_mode, run_tender_screen, tender_prior_context
 
@@ -81,7 +85,7 @@ def _opt_float(value: Any) -> float | None:
             return None
         parsed = float(value)
         return parsed if np.isfinite(parsed) else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -239,139 +243,200 @@ def build_shap_waterfall(
             "feature_index": idx,
             "feature": str(feature_names[idx]) if idx < len(feature_names) else f"Feature {idx}",
             "context": str(input_contexts[idx]) if input_contexts and idx < len(input_contexts) else "",
-            "shap_splits": round(val, 6),
-            "path_before": round(p_before, 6),
-            "path_after": round(p_after, 6),
-            "score_before": round(s_before, 6),
-            "score_after": round(s_after, 6),
-            "score_delta": round(s_after - s_before, 6),
+            "shap_splits": val,
+            "path_before": p_before,
+            "path_after": p_after,
+            "score_before": s_before,
+            "score_after": s_after,
+            "score_delta": s_after - s_before,
         })
         curr_path = p_after
         curr_score = s_after
 
     cutoff_val = float(cutoff)
     return {
-        "base_path": round(float(base_path), 6),
-        "final_path": round(curr_path, 6),
-        "base_score": round(base_score, 6),
-        "final_score": round(curr_score, 6),
-        "cutoff": round(cutoff_val, 6),
+        "base_path": float(base_path),
+        "final_path": curr_path,
+        "base_score": base_score,
+        "final_score": curr_score,
+        "cutoff": cutoff_val,
         "above_cutoff": bool(curr_score > cutoff_val),
-        "path_c": round(path_c, 6),
+        "path_c": path_c,
         "steps": steps,
     }
 
 
-def _resolve_majority_driver(
-    ts_idx: int,
-    ld_idx: int,
-    ex_idx: int,
-    prefer_exiffi: bool,
-) -> tuple[int, int]:
-    """Determine the consensus top feature index and method agreement count (1..3)."""
-    if ts_idx == ld_idx == ex_idx:
-        return ts_idx, 3
-    if ts_idx == ld_idx or ts_idx == ex_idx:
-        return ts_idx, 2
-    if ld_idx == ex_idx:
-        return ld_idx, 2
-    return (ex_idx if prefer_exiffi else ts_idx), 1
+XAI_METHODS = ("tree_shap", "local_diffi", "exiffi")
+
+
+def _nullable_xai_vector(values: Any, digits: int | None = None) -> list[float | None] | None:
+    """Return a JSON-safe vector without converting invalid values into votes."""
+    if values is None:
+        return None
+    try:
+        raw = np.asarray(values, dtype=object)
+    except (TypeError, ValueError, OverflowError):
+        return [None]
+    if raw.ndim != 1:
+        return [None]
+    result: list[float | None] = []
+    for value in raw:
+        number = None
+        if isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, (bool, np.bool_)):
+            try:
+                number = float(value)
+            except (TypeError, ValueError, OverflowError):
+                pass
+        result.append(
+            None if number is None or not np.isfinite(number)
+            else number if digits is None else round(number, digits)
+        )
+    return result
+
+
+def _method_vote(values: Any, names_valid: bool, count: int, signed: bool) -> tuple[int | None, str]:
+    vector = _nullable_xai_vector(values)
+    if not vector:
+        return None, "missing"
+    if not names_valid or len(vector) != count or any(value is None for value in vector):
+        return None, "invalid"
+    return attribution_lead(vector, signed=signed)
 
 
 def compute_xai_consensus(
-    tree_shap: np.ndarray | list[float],
-    local_diffi: np.ndarray | list[float],
-    exiffi: np.ndarray | list[float],
+    tree_shap: np.ndarray | list[float | None] | None,
+    local_diffi: np.ndarray | list[float | None] | None,
+    exiffi: np.ndarray | list[float | None] | None,
     feature_names: list[str],
     if_flag: bool,
     eif_flag: bool,
 ) -> dict[str, Any]:
-    """Evaluate primary risk-driver agreement across TreeSHAP, Local-DIFFI, and ExIFFI.
-
-    @param tree_shap: 1D TreeSHAP split attributions (negative = shorter path = higher risk).
-    @param local_diffi: 1D Local-DIFFI feature importance values.
-    @param exiffi: 1D ExIFFI oblique feature importance values.
-    @param feature_names: Human-readable feature names aligned with attribution vectors.
-    @param if_flag: Whether axis-aligned Isolation Forest flagged the record.
-    @param eif_flag: Whether oblique Extended Isolation Forest flagged the record.
-    @returns: Consensus tier, label, agreement count, per-method tops, and audit summary.
-    """
-    ts_idx = int(np.argmin(np.asarray(tree_shap, dtype=float)))
-    ld_idx = int(np.argmax(np.asarray(local_diffi, dtype=float)))
-    ex_idx = int(np.argmax(np.asarray(exiffi, dtype=float)))
-
-    is_if = bool(if_flag)
-    is_eif = bool(eif_flag)
-    top_idx, agreement_count = _resolve_majority_driver(
-        ts_idx, ld_idx, ex_idx, prefer_exiffi=(is_eif and not is_if)
+    """Report overlap among eligible top-feature attributions, not risk direction or causality."""
+    names_valid = (
+        all(isinstance(name, str) and name.strip() for name in feature_names)
+        and len(set(feature_names)) == len(feature_names)
     )
-    top_feature = str(feature_names[top_idx])
+    method_indexes = {}
+    method_status = {}
+    for method, values in zip(XAI_METHODS, (tree_shap, local_diffi, exiffi)):
+        method_indexes[method], method_status[method] = _method_vote(
+            values, names_valid, len(feature_names), signed=method == "tree_shap",
+        )
     method_tops = {
-        "tree_shap": str(feature_names[ts_idx]),
-        "local_diffi": str(feature_names[ld_idx]),
-        "exiffi": str(feature_names[ex_idx]),
+        method: feature_names[idx] if idx is not None else None
+        for method, idx in method_indexes.items()
     }
-
-    if not is_if and not is_eif:
-        tier = "normal"
-        label = "Within normal peer range"
-        summary = (
-            f"Both Isolation Forest and Extended Isolation Forest remain at or below cutoff; "
-            f"{top_feature} shows the largest relative variation ({agreement_count}/3 XAI methods)."
-        )
-    elif is_eif and not is_if:
-        tier = "oblique_only"
-        label = "EIF oblique interaction flag"
-        summary = (
-            f"Extended Isolation Forest flagged an oblique multivariate combination led by "
-            f"{method_tops['exiffi']} while axis-aligned Isolation Forest stayed within cutoff."
-        )
-    elif agreement_count == 3:
-        tier = "high_consensus"
-        label = "3/3 XAI methods agree"
-        summary = (
-            f"All three XAI paradigms (TreeSHAP, Local-DIFFI, and ExIFFI) converge on "
-            f"{top_feature} as the primary isolation driver."
-        )
-    elif agreement_count == 2:
-        tier = "moderate_consensus"
-        label = "2/3 XAI methods agree"
-        summary = (
-            f"Two of three XAI methods identify {top_feature} as the primary risk driver; "
-            f"verify alongside secondary split contributors."
-        )
+    votes = [idx for idx in method_indexes.values() if idx is not None]
+    eligible_count = len(votes)
+    top_idx = None
+    agreement_count = 0
+    if not votes:
+        agreement_status = "no_evidence"
+    elif eligible_count == 1:
+        top_idx, agreement_count = votes[0], 1
+        agreement_status = "single_method"
     else:
-        tier = "oblique_interaction"
-        label = "Multi-feature / oblique interaction"
-        summary = (
-            f"TreeSHAP ({method_tops['tree_shap']}), Local-DIFFI ({method_tops['local_diffi']}), "
-            f"and ExIFFI ({method_tops['exiffi']}) highlight distinct features, indicating a compound interaction."
-        )
+        leader = max(votes, key=votes.count)
+        leader_count = votes.count(leader)
+        if leader_count >= 2:
+            top_idx, agreement_count = leader, leader_count
+            agreement_status = "unanimous" if leader_count == len(XAI_METHODS) else "majority"
+        else:
+            agreement_status = "disagreement"
+
+    top_feature = feature_names[top_idx] if top_idx is not None else None
+    if agreement_count >= 2:
+        overlap = f"{agreement_count}/3 methods rank {top_feature} first; this is feature agreement only."
+    elif agreement_status == "single_method":
+        overlap = f"One eligible method ranks {top_feature} first; there is no cross-method agreement."
+    elif agreement_status == "disagreement":
+        overlap = "Eligible methods rank different features first; no shared primary feature was established."
+    else:
+        overlap = "No method supplied a usable unique leading attribution."
+
+    is_if, is_eif = bool(if_flag), bool(eif_flag)
+    if not is_if and not is_eif:
+        tier, label = "normal", "Not flagged by either forest"
+        summary = f"Both forest scores remained at or below their cutoffs. {overlap}"
+    elif is_eif and not is_if:
+        tier, label = "oblique_only", "EIF-only screen flag"
+        summary = f"Extended Isolation Forest crossed its cutoff; the axis-aligned forest did not. {overlap}"
+    elif agreement_status == "unanimous":
+        tier, label, summary = "high_consensus", "3/3 attribution methods agree", overlap
+    elif agreement_status == "majority":
+        tier, label, summary = "moderate_consensus", "2/3 attribution methods agree", overlap
+    elif agreement_status == "disagreement":
+        tier, label, summary = "no_consensus", "No shared leading attribution", overlap
+    else:
+        tier, label, summary = "insufficient_evidence", "Insufficient methods for agreement", overlap
 
     return {
+        "version": 1,
         "top_feature": top_feature,
-        "top_index": int(top_idx),
-        "agreement_count": int(agreement_count),
+        "top_index": top_idx,
+        "agreement_status": agreement_status,
+        "agreement_count": agreement_count,
+        "eligible_count": eligible_count,
         "tier": tier,
         "label": label,
-        "both_forests_flag": bool(is_if and is_eif),
+        "both_forests_flag": is_if and is_eif,
         "method_tops": method_tops,
+        "method_status": method_status,
         "summary": summary,
     }
+
+
+def xai_attribution_payload(
+    tree_shap: Any,
+    local_diffi: Any,
+    exiffi: Any,
+    feature_names: list[str],
+    if_flag: bool,
+    eif_flag: bool,
+    *,
+    digits: int = XAI_DIGITS,
+) -> dict[str, Any]:
+    """Serialize the classic attribution vectors, then vote on the exact delivered values."""
+    vectors = {
+        method: _nullable_xai_vector(values, digits)
+        for method, values in zip(XAI_METHODS, (tree_shap, local_diffi, exiffi))
+    }
+    return {
+        **vectors,
+        "consensus": compute_xai_consensus(**vectors, feature_names=feature_names, if_flag=if_flag, eif_flag=eif_flag),
+    }
+
+
+def _input_number(payload: dict[str, Any], field: str) -> float | None:
+    """Allow omitted optional fields, but never discard a supplied malformed value."""
+    value = payload.get(field)
+    if value is None:
+        return None
+    parsed = _opt_float(value)
+    if isinstance(value, (bool, np.bool_)) or parsed is None:
+        raise ValueError(f"{field} must be a finite number.")
+    return parsed
+
+
+def _input_text(payload: dict[str, Any], field: str) -> str:
+    value = payload.get(field)
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"{field} must be text.")
+    return _clean_text(value)
 
 
 def _local_day(value: Any, field: str) -> pd.Timestamp:
     """Parse a local procurement calendar date; reject missing or invalid dates."""
     text = _clean_text(value)
     try:
-        if not text:
+        if len(text) != 10 or text[4] != "-" or text[7] != "-":
             raise ValueError
         parsed = pd.Timestamp(text)
-        if pd.isna(parsed) or parsed.tz is not None or not pd.Timestamp("1900-01-01") <= parsed <= pd.Timestamp("2200-01-01"):
+        if parsed.date().isoformat() != text or not pd.Timestamp("1900-01-01") <= parsed <= pd.Timestamp("2200-01-01"):
             raise ValueError
         return parsed.normalize()
     except (ValueError, TypeError, OverflowError):
-        raise ValueError(f"{field} must be a valid local calendar date.") from None
+        raise ValueError(f"{field} must be a valid local calendar date (YYYY-MM-DD).") from None
 
 
 def _history_metadata(history_days: np.ndarray, day: pd.Timestamp, count: int, model_start: pd.Timestamp) -> dict[str, Any]:
@@ -381,6 +446,7 @@ def _history_metadata(history_days: np.ndarray, day: pd.Timestamp, count: int, m
         "window_end_exclusive": day.date().isoformat(),
         "snapshot_first_date": str(history_days[0]) if len(history_days) else None,
         "snapshot_latest_date": str(history_days[-1]) if len(history_days) else None,
+        "days_beyond_history": max(0, (day - pd.Timestamp(history_days[-1])).days - 1) if len(history_days) else None,
         "model_applicable_from": model_start.date().isoformat(),
         "peer_count": count,
         "minimum_peer_count": MIN_PEERS,
@@ -398,6 +464,18 @@ def _abstained(kind: str, inputs: dict[str, Any], history: dict[str, Any], reaso
         "statutory_checks": checks, "statutory_flags": checks, "budget_assessment": budget_comparability(kind, inputs),
         "peer_ids": [], "peers": [], "nearest_peers": [],
     }
+
+
+def _history_gap(kind: str, inputs: dict[str, Any], history: dict[str, Any]) -> dict[str, Any] | None:
+    """The preceding window ends yesterday. Its tail must fit inside the dated extract."""
+    if history["days_beyond_history"]:
+        return _abstained(
+            kind, inputs, history,
+            f"The latest {kind} in this extract is dated {history['snapshot_latest_date']}. "
+            "The requested lookback extends beyond the extract. Refresh the source history before scoring.",
+            insufficient=True,
+        )
+    return None
 
 
 def _check_svp_ceiling(row: dict[str, Any]) -> dict[str, str] | None:
@@ -473,6 +551,62 @@ def budget_comparability(kind: str, row: dict[str, Any]) -> dict[str, Any]:
     return {"status": "comparable", "ratio": ratio, "source": source}
 
 
+def _dpwh_recorded_cost_leads(projects: pd.DataFrame) -> dict[str, dict[str, str]]:
+    """Compare the two recorded peso amounts, never imputed features or what-if inputs."""
+    columns = ["dpwh_contract_id", "contract_cost_php", "abc_php"]
+    if not all(col in projects for col in columns):
+        return {}
+
+    def centavos(raw: Any) -> int | None:
+        if isinstance(raw, (bool, np.bool_)) or not isinstance(
+            raw, (str, int, float, Decimal, np.integer, np.floating),
+        ):
+            return None
+        try:
+            amount = Decimal(str(raw))
+            if not amount.is_finite() or amount <= 0 or not (0 < float(amount) < float("inf")):
+                return None
+            numerator, denominator = amount.as_integer_ratio()
+        except (InvalidOperation, ValueError, OverflowError):
+            return None
+        value, remainder = divmod(numerator * 100, denominator)
+        return None if remainder else value
+
+    def pesos(cents: int) -> str:
+        return f"₱{cents // 100:,}.{cents % 100:02d}"
+
+    # Match the existing near-budget screening band; this is not a legal threshold.
+    upper_n, upper_d = Decimal(str(TIGHT_ABC_MAX_RATIO)).as_integer_ratio()
+    leads: dict[str, dict[str, str]] = {}
+    # The scoring pipeline stringifies IDs, so do not attach evidence to an ambiguous key.
+    unique = ~projects["dpwh_contract_id"].astype(str).duplicated(keep=False)
+    for key, cost, abc in projects.loc[unique, columns].itertuples(index=False, name=None):
+        if not isinstance(key, str) or not key or key != key.strip() or key.casefold() in {
+            "nan", "none", "null", "n/a", "na", "<na>", "nat", "unknown", "-", "true", "false",
+        }:
+            continue
+        cost, abc = centavos(cost), centavos(abc)
+        if cost is None or abc is None or cost * upper_d <= abc * upper_n:
+            continue
+        leads[key] = {
+            "code": "dpwh_recorded_cost_above_abc",
+            "title": "Recorded contract cost exceeds recorded ABC",
+            "status": "signal",
+            "severity": "review",
+            "detail": (
+                f"DPWH contract {key}: recorded contract cost {pesos(cost)}; "
+                f"recorded approved budget for the contract (ABC) {pesos(abc)}; "
+                f"difference {pesos(cost - abc)}. These fields alone do not establish "
+                "what was paid, whether a variation was approved, or wrongdoing."
+            ),
+            "document_to_check": (
+                "Compare the signed approved budget, notice of award, signed contract and any "
+                "approved variation orders. Match the contract ID, scope and effective dates."
+            ),
+        }
+    return leads
+
+
 def _check_tight_abc_margin(kind: str, row: dict[str, Any]) -> dict[str, str] | None:
     assessment = budget_comparability(kind, row)
     if assessment["status"] == "not_assessable":
@@ -530,6 +664,7 @@ def statutory_procurement_checks(kind: str, row: dict[str, Any]) -> list[dict[st
         checks.append(margin_check)
 
     if kind == "award":
+        simulated = row.get("hypothetical_vendor_overrides") is True
         burst = _opt_float(row.get("vendor_category_30d"))
         if burst is not None and burst >= VENDOR_BURST_30D_MIN:
             checks.append({
@@ -537,6 +672,8 @@ def statutory_procurement_checks(kind: str, row: dict[str, Any]) -> list[dict[st
                 "title": "30-day same-category vendor concentration",
                 "severity": "review",
                 "detail": (
+                    f"The simulation assigns {int(burst)} same-category awards to the supplier in the prior 30 days."
+                    if simulated else
                     f"Awardee received {int(round(burst))} prior award(s) in the same business category "
                     f"within the preceding 30 calendar days in this data. This pattern alone does not establish splitting."
                 ),
@@ -552,7 +689,9 @@ def statutory_procurement_checks(kind: str, row: dict[str, Any]) -> list[dict[st
                 "title": "High Prior Vendor Award Concentration",
                 "severity": "info",
                 "detail": (
-                    f"Awardee accounted for {share:.1f}% of citywide awards over the prior 365 days."
+                    f"The simulated supplier share is {share:.1f}% over the prior 365 days."
+                    if simulated else
+                    f"This name accounted for {share:.1f}% of award rows in the prior 365-day extract."
                 ),
                 "document_to_check": (
                     "PhilGEPS Document Request List (DRL), invited supplier registry, and post-qualification report."
@@ -688,11 +827,11 @@ def _format_recourse_changes(
     changes: list[dict[str, Any]] = []
     for spec in specs:
         idx = spec["idx"]
-        if np.isclose(x_best[idx], x_orig[idx], atol=1e-7):
+        if x_best[idx] == x_orig[idx]:
             continue
         from_dom = float(spec["orig_dom"])
         to_dom = float(spec["to_domain"](float(x_best[idx])))
-        if np.isclose(from_dom, to_dom, atol=1e-6):
+        if from_dom == to_dom:
             continue
         changes.append({
             "feature": str(spec["feature"]),
@@ -728,9 +867,9 @@ def compute_counterfactual_recourse(
         return {
             "valid": True,
             "sparsity": 0,
-            "original_score": round(orig_score, 6),
-            "recourse_score": round(orig_score, 6),
-            "cutoff": round(cutoff, 6),
+            "original_score": orig_score,
+            "recourse_score": orig_score,
+            "cutoff": cutoff,
             "changes": [],
             "scope": "isolation_forest_sensitivity",
             "narrative": "The original model score is at or below its cutoff. This does not resolve an audit question.",
@@ -752,7 +891,11 @@ def compute_counterfactual_recourse(
             if not len(values):
                 continue
             indices = [spec["idx"] for spec in chosen]
-            changed = np.any(~np.isclose(values, x_orig[indices], rtol=0, atol=1e-7), axis=1)
+            # Never let domain rounding introduce an unreported feature change.
+            for col, spec in enumerate(chosen):
+                same = values[:, col] == spec["to_feat"](spec["orig_dom"])
+                values[same, col] = x_orig[spec["idx"]]
+            changed = np.any(values != x_orig[indices], axis=1)
             trial = np.repeat(x_orig[None, :], int(changed.sum()), axis=0)
             trial[:, indices] = values[changed]
             if len(trial):
@@ -764,7 +907,7 @@ def compute_counterfactual_recourse(
         passing = np.flatnonzero(scores <= cutoff)
         if len(passing):
             sub = matrix[passing]
-            sparsity = np.sum(~np.isclose(sub, x_orig[None, :], rtol=0, atol=1e-7), axis=1)
+            sparsity = np.sum(sub != x_orig[None, :], axis=1)
             distances = np.sum(np.abs(sub - x_orig[None, :]) / scales[None, :], axis=1)
             picked = int(passing[np.lexsort((distances, sparsity))[0]])
             best_vec, best_score, is_valid = matrix[picked], float(scores[picked]), True
@@ -793,9 +936,9 @@ def compute_counterfactual_recourse(
         "valid": bool(is_valid),
         "scope": "isolation_forest_sensitivity",
         "sparsity": int(sparsity),
-        "original_score": round(orig_score, 6),
-        "recourse_score": round(best_score, 6),
-        "cutoff": round(cutoff, 6),
+        "original_score": orig_score,
+        "recourse_score": best_score,
+        "cutoff": cutoff,
         "changes": changes,
         "narrative": narrative,
     }
@@ -933,6 +1076,13 @@ def find_nearest_peers(
     return chosen
 
 
+def global_diffi_payload(values: np.ndarray, flags: np.ndarray) -> list[float] | None:
+    """The between-group ratio is undefined without both comparison groups."""
+    if not flags.any() or flags.all():
+        return None
+    return [round(float(v), 6) for v in values]
+
+
 def compute_global_xai_summary(
     forest: IsolationForest,
     x_eval: np.ndarray,
@@ -947,7 +1097,7 @@ def compute_global_xai_summary(
     glob_diffi, _ = compute_imbalance_diffi(forest, x_eval, outlier_mask=(scores > cutoff))
     return {
         "features": list(feature_names),
-        "global_diffi": [round(float(v), 6) for v in glob_diffi],
+        "global_diffi": global_diffi_payload(glob_diffi, scores > cutoff),
         "mean_abs_shap": [round(float(v), 6) for v in np.mean(np.abs(effects), axis=0)],
         "mean_local_diffi": [round(float(v), 6) for v in np.mean(loc_diffi, axis=0)],
         "mean_exiffi": [round(float(v), 6) for v in np.mean(exiffi, axis=0)],
@@ -1114,7 +1264,7 @@ def run_dpwh_screen(
 
     scores_if = -forest.score_samples(x_all)
     scores_eif, exiffi = extended.score(scaler.transform(x_all), explain=True)
-    effects, tree_base, path_errors = explain_paths(forest, x_all)
+    effects, tree_base, path_errors = explain_paths(forest, x_all, scores=scores_if)
     loc_diffi = compute_local_diffi(forest, x_all)
     glob_diffi, imb_diffi = compute_imbalance_diffi(
         forest, x_all, outlier_mask=(scores_if > cutoffs["Isolation Forest"])
@@ -1126,7 +1276,7 @@ def run_dpwh_screen(
     scored["review"] = scores_if > cutoffs["Isolation Forest"]
     scored["extended_review"] = scores_eif > cutoffs["Extended Isolation Forest"]
     scored["tree_path_length"] = tree_base + effects.sum(axis=1)
-    scored["top_tree_shap"] = np.array(feat_names)[effects.argmin(axis=1)]
+    scored["top_tree_shap"] = top_tree_shap_labels(effects, feat_names)
 
     groups = {
         "Training": scored.loc[train_mask.to_numpy()].reset_index(drop=True),
@@ -1158,6 +1308,7 @@ def run_dpwh_screen(
         "features": dict(DPWH_FEATURES),
     }
 
+    recorded_cost_leads = _dpwh_recorded_cost_leads(projects_df)
     raw_records = _sanitize_json_records(scored)
     sample_sz = int(forest.max_samples_)
     if_cutoff = float(cutoffs["Isolation Forest"])
@@ -1169,17 +1320,18 @@ def run_dpwh_screen(
             f"{scored.iloc[i]['planned_duration_days']:.0f}d",
             f"{int(scored.iloc[i]['barangay_project_density'])} projects in earlier years",
         ]
-        rec["tree_shap"] = effects[i].round(7).tolist()
-        rec["local_diffi"] = loc_diffi[i].round(7).tolist()
+        rec.update(xai_attribution_payload(
+            effects[i], loc_diffi[i], exiffi[i], feat_names, bool(rec["review"]), bool(rec["extended_review"]),
+        ))
         rec["imbalance_diffi"] = imb_diffi[i].round(7).tolist()
-        rec["exiffi"] = exiffi[i].round(7).tolist()
         rec["waterfall"] = build_shap_waterfall(
             effects[i], tree_base, sample_sz, feat_names, if_cutoff, input_contexts=contexts
         )
-        rec["consensus"] = compute_xai_consensus(
-            effects[i], loc_diffi[i], exiffi[i], feat_names, bool(rec["review"]), bool(rec["extended_review"])
-        )
         checks_list = statutory_procurement_checks("dpwh", rec)
+        if lead := recorded_cost_leads.get(rec["dpwh_contract_id"]):
+            # At large amounts a floating ratio can round into the near-budget band.
+            checks_list = [check for check in checks_list if check["code"] != "tight_abc_margin"]
+            checks_list.append(lead)
         rec["statutory_checks"] = checks_list
         rec["statutory_flags"] = checks_list
         rec["budget_assessment"] = budget_comparability("dpwh", rec)
@@ -1201,6 +1353,7 @@ def run_dpwh_screen(
         rec["rank"] = rank
 
     core_result["records"] = raw_records
+    core_result["recorded_cost_check_available"] = True
     core_result["global_xai"] = compute_global_xai_summary(
         forest, x_all[eval_pos], effects[eval_pos], loc_diffi[eval_pos], exiffi[eval_pos], feat_names, if_cutoff
     )
@@ -1524,6 +1677,22 @@ def build_procurement_intelligence(
     }
 
 
+# Domain input -> (model column, denominator column for log ratios).
+WHATIF_INPUTS = {
+    "award": {"contract_amount": ("amount_log_ratio", "peer_median_php")},
+    "tender": {
+        "approved_budget_php": ("budget_log_ratio", "budget_peer_median_php"),
+        "notice_window_days": ("window_log_ratio", "window_peer_median_days"),
+    },
+    "dpwh": {
+        "cost_abc_ratio": ("cost_abc_ratio_feat", None),
+        "abc_php": ("abc_log_ratio", "abc_peer_median_php"),
+        "variance_days": ("variance_days_feat", None),
+        "planned_duration_days": ("planned_duration_days", None),
+    },
+}
+
+
 class LiveXAIEngine:
     """Thread-safe lazy inference engine for live tender/award XAI triage and what-if simulation."""
 
@@ -1604,16 +1773,44 @@ class LiveXAIEngine:
 
             self._initialized = True
 
-    def _explain_single(self, kind: str, scr: dict[str, Any], x_vec: np.ndarray) -> tuple[np.ndarray, float, np.ndarray]:
+    def _explain_single(self, kind: str, scr: dict[str, Any], x_vec: np.ndarray, scores: np.ndarray) -> tuple[np.ndarray, float, np.ndarray]:
         """Compute exact single-row TreeSHAP path attributions and Local-DIFFI weights."""
         row_2d = np.asarray(x_vec, dtype=float).reshape(1, -1)
-        explainer = self._explainers[kind]
-        raw_shap = np.asarray(explainer.shap_values(row_2d))
-        if raw_shap.ndim == 3 and raw_shap.shape[-1] == 1:
-            raw_shap = raw_shap[..., 0]
-        base = float(np.asarray(explainer.expected_value).item())
+        raw_shap, base, _ = explain_paths(scr["forest"], row_2d, explainer=self._explainers[kind], scores=scores)
         loc_d = compute_local_diffi(scr["forest"], row_2d)[0]
         return raw_shap[0], base, loc_d
+
+    def _score_explained(
+        self, kind: str, scr: dict[str, Any], x_vec: np.ndarray, contexts: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Keep draft and what-if results on the same scoring and explanation path."""
+        if not np.isfinite(x_vec).all() or np.any(np.abs(x_vec) > np.finfo(np.float32).max):
+            raise ValueError("Model inputs are outside the supported numeric range.")
+        x = x_vec[None, :]
+        scores = -scr["forest"].score_samples(x)
+        extended, exiffi = scr["extended"].score(scr["scaler"].transform(x), explain=True)
+        effects, base, diffi = self._explain_single(kind, scr, x_vec, scores)
+        cutoff = float(scr["cutoffs"]["Isolation Forest"])
+        extended_cutoff = float(scr["cutoffs"]["Extended Isolation Forest"])
+        flagged, extended_flagged = bool(scores[0] > cutoff), bool(extended[0] > extended_cutoff)
+        names = list(scr["features"].values())
+        size = int(scr["forest"].max_samples_)
+        waterfall = build_shap_waterfall(effects, base, size, names, cutoff, contexts)
+        # Strict cutoff decisions use the direct model score even at a numerical tie.
+        waterfall["above_cutoff"] = flagged
+        result = {
+            "feature_names": names, "feature_vector": x_vec.tolist(),
+            "anomaly_score": float(scores[0]), "extended_score": float(extended[0]),
+            "cutoff": cutoff, "extended_cutoff": extended_cutoff,
+            "review": flagged, "extended_review": extended_flagged,
+            "tree_base": base, "tree_path_length": float(base + effects.sum()),
+            "path_c": float(path_adjustment(size)), "waterfall": waterfall,
+            **xai_attribution_payload(effects, diffi, exiffi[0], names, flagged, extended_flagged),
+        }
+        if contexts is not None:
+            _, imbalance = compute_imbalance_diffi(scr["forest"], x, outlier_mask=np.array([flagged]))
+            result["imbalance_diffi"] = imbalance[0].round(XAI_DIGITS).tolist()
+        return result
 
     def get_meta(self) -> dict[str, Any]:
         """Return dropdown vocabularies, calibrated cutoffs, global XAI importances, and 4 Tagum presets."""
@@ -1642,7 +1839,7 @@ class LiveXAIEngine:
             {
                 "id": "tender_svp_ceiling_rush",
                 "kind": "tender",
-                "label": "SVP Near ₱2M Ceiling · 3-Day Window",
+                "label": "Small-value procurement · Three-day portal interval",
                 "description": "Fictional short-window small-value procurement scenario; not a legal determination.",
                 "payload": {
                     "notice_title": "[Fictional] Drainage supplies RFQ",
@@ -1672,7 +1869,7 @@ class LiveXAIEngine:
             {
                 "id": "award_split_burst_svp",
                 "kind": "award",
-                "label": "30-Day Same-Category Burst Near SVP Threshold",
+                "label": "Five simulated same-category awards in 30 days",
                 "description": "Fictional award with simulated same-vendor history; budget comparability is not established.",
                 "payload": {
                     "award_title": "[Fictional] Drainage materials award",
@@ -1758,19 +1955,19 @@ class LiveXAIEngine:
         assert self.integrated_data is not None
         assert self.tender_screen is not None
 
-        abc = _opt_float(payload.get("approved_budget_php"))
+        abc = _input_number(payload, "approved_budget_php")
         if abc is None or abc <= 0:
             raise ValueError("approved_budget_php must be a positive number.")
 
         pub_day = _local_day(payload.get("published_date"), "published_date")
-        window_val = _opt_float(payload.get("notice_window_days"))
-        close_raw = _clean_text(payload.get("closing_date"))
+        window_val = _input_number(payload, "notice_window_days")
+        close_raw = _input_text(payload, "closing_date")
         close_day = _local_day(close_raw, "closing_date") if close_raw else None
         actual_days = (close_day - pub_day).days if close_day is not None else None
         if window_val is None:
             window_val = actual_days
-        if window_val is None or window_val <= 0 or window_val != int(window_val):
-            raise ValueError("notice_window_days must be a positive whole number (or closing_date must follow published_date).")
+        if window_val is None or not 1 <= window_val <= 365 or window_val != int(window_val):
+            raise ValueError("notice_window_days must be a whole number from 1 to 365.")
         window_days = int(window_val)
         if actual_days is not None and actual_days != window_days:
             raise ValueError("closing_date and notice_window_days disagree.")
@@ -1779,9 +1976,9 @@ class LiveXAIEngine:
         except (ValueError, OverflowError):
             raise ValueError("notice_window_days places the closing date outside supported dates.") from None
 
-        mode_str = _clean_text(payload.get("procurement_mode"))
-        class_str = _clean_text(payload.get("classification"))
-        title_str = _clean_text(payload.get("notice_title")) or "(Untitled Tender Notice)"
+        mode_str = _input_text(payload, "procurement_mode")
+        class_str = _input_text(payload, "classification")
+        title_str = _input_text(payload, "notice_title") or "(Untitled Tender Notice)"
         mode_grp = comparable_mode(mode_str)
         inputs = {
             "notice_title": title_str,
@@ -1800,6 +1997,8 @@ class LiveXAIEngine:
         target_np = pub_day.to_datetime64().astype("datetime64[D]")
         lo, hi = strict_prior_window(hist_days, target_np, 365)
         history = _history_metadata(hist_days, pub_day, int(hi - lo), EVALUATION_START)
+        if gap := _history_gap("tender", inputs, history):
+            return gap
         if hi - lo < MIN_PEERS:
             return _abstained("tender", inputs, history, "Not enough tenders were published in the preceding 365 days.", insufficient=True)
         if pub_day < EVALUATION_START:
@@ -1826,17 +2025,6 @@ class LiveXAIEngine:
         ], dtype=float)
 
         scr = self.tender_screen
-        if_score = float(-scr["forest"].score_samples(x_vec[None, :])[0])
-        eif_arr, exiffi_arr = scr["extended"].score(scr["scaler"].transform(x_vec[None, :]), explain=True)
-        eif_score = float(eif_arr[0])
-        shap_vals, base_path, loc_d = self._explain_single("tender", scr, x_vec)
-        _, imb_d = compute_imbalance_diffi(scr["forest"], x_vec[None, :], outlier_mask=np.array([True]))
-
-        if_cut = float(scr["cutoffs"]["Isolation Forest"])
-        eif_cut = float(scr["cutoffs"]["Extended Isolation Forest"])
-        is_if = if_score > if_cut
-        is_eif = eif_score > eif_cut
-        feat_names = list(TENDER_FEATURES.values())
         contexts = [
             f"₱{abc:,.0f} vs ₱{bud_med:,.0f} peer median",
             f"{window_days}d vs {win_med:.0f}d peer median",
@@ -1865,6 +2053,7 @@ class LiveXAIEngine:
                 "approved_budget_php": round(float(peer_map[pid]["approved_budget_php"]), 2),
                 "notice_window_days": int(peer_map[pid]["notice_window_days"]),
                 "procurement_mode": peer_map[pid]["procurement_mode"],
+                "mode_group": peer_map[pid].get("mode_group"),
                 "classification": peer_map[pid]["classification"],
                 "published_date": str(peer_map[pid]["published_date"])[:10],
                 "anomaly_score": round(float(peer_map[pid]["anomaly_score"]), 6),
@@ -1881,24 +2070,7 @@ class LiveXAIEngine:
             "kind": "tender",
             "status": "scored", "scoring_status": "scored", "history": history,
             "input": row_dict,
-            "feature_names": feat_names,
-            "feature_vector": [round(float(v), 6) for v in x_vec],
-            "anomaly_score": round(if_score, 6),
-            "extended_score": round(eif_score, 6),
-            "cutoff": round(if_cut, 6),
-            "extended_cutoff": round(eif_cut, 6),
-            "review": bool(is_if),
-            "extended_review": bool(is_eif),
-            "tree_base": round(float(base_path), 6),
-            "tree_path_length": round(float(base_path + float(np.sum(shap_vals))), 6),
-            "tree_shap": [round(float(v), 6) for v in shap_vals],
-            "local_diffi": [round(float(v), 6) for v in loc_d],
-            "imbalance_diffi": [round(float(v), 6) for v in imb_d[0]],
-            "exiffi": [round(float(v), 6) for v in exiffi_arr[0]],
-            "waterfall": build_shap_waterfall(
-                shap_vals, base_path, int(scr["forest"].max_samples_), feat_names, if_cut, contexts
-            ),
-            "consensus": compute_xai_consensus(shap_vals, loc_d, exiffi_arr[0], feat_names, is_if, is_eif),
+            **self._score_explained("tender", scr, x_vec, contexts),
             "sensitivity": recourse_obj,
             "recourse": recourse_obj,
             "counterfactual": recourse_obj,
@@ -1916,16 +2088,16 @@ class LiveXAIEngine:
         assert self.award_screen is not None
         assert self.award_eval_with_links is not None
 
-        amount = _opt_float(payload.get("contract_amount"))
+        amount = _input_number(payload, "contract_amount")
         if amount is None or amount <= 0:
             raise ValueError("contract_amount must be a positive number.")
 
         award_day = _local_day(payload.get("award_date"), "award_date")
-        title_str = _clean_text(payload.get("award_title")) or "(Untitled Contract Award)"
-        vendor_str = _clean_text(payload.get("awardee_name"))
-        cat_str = _clean_text(payload.get("category")) or MISSING_CATEGORY
-        abc_opt = _opt_float(payload.get("approved_budget_php"))
-        mode_opt = _clean_text(payload.get("procurement_mode")) or None
+        title_str = _input_text(payload, "award_title") or "(Untitled Contract Award)"
+        vendor_str = _input_text(payload, "awardee_name")
+        cat_str = _input_text(payload, "category") or MISSING_CATEGORY
+        abc_opt = _input_number(payload, "approved_budget_php")
+        mode_opt = _input_text(payload, "procurement_mode") or None
         inputs = {
             "award_title": title_str, "awardee_name": vendor_str or None, "category": cat_str,
             "fictional": payload.get("fictional") is True,
@@ -1942,6 +2114,8 @@ class LiveXAIEngine:
         lo_365, hi = strict_prior_window(hist_days, target_np, 365)
         lo_30, _ = strict_prior_window(hist_days, target_np, 30)
         history = _history_metadata(hist_days, award_day, int(hi - lo_365), TEST_FROM)
+        if gap := _history_gap("award", inputs, history):
+            return gap
         if hi - lo_365 < MIN_PEERS:
             return _abstained("award", inputs, history, "Not enough awards were recorded in the preceding 365 days.", insufficient=True)
         if award_day < TEST_FROM:
@@ -1956,16 +2130,26 @@ class LiveXAIEngine:
         peer_med = cohort["peer_median_php"]
         peer_scope = cohort["peer_scope"]
         cat_365_count = cohort["category_365d"]
-        share_override = _opt_float(payload.get("vendor_share_pct_override"))
-        burst_override = _opt_float(payload.get("vendor_category_30d_override"))
+        share_override = _input_number(payload, "vendor_share_pct_override")
+        burst_override = _input_number(payload, "vendor_category_30d_override")
         if (share_override is not None or burst_override is not None) and not inputs["fictional"]:
             raise ValueError("Vendor history overrides are available only for fictional scenarios.")
         if share_override is not None and not 0 <= share_override <= 100:
             raise ValueError("vendor_share_pct_override must be between 0 and 100.")
-        if burst_override is not None and (burst_override < 0 or not burst_override.is_integer()):
-            raise ValueError("vendor_category_30d_override must be a non-negative whole number.")
-        vendor_share = share_override if share_override is not None else cohort["vendor_share_pct"]
+        if burst_override is not None and (not 0 <= burst_override <= 200 or not burst_override.is_integer()):
+            raise ValueError("vendor_category_30d_override must be a whole number from 0 to 200.")
         vendor_30d = int(burst_override) if burst_override is not None else cohort["vendor_category_30d"]
+        vendor_share = cohort["vendor_share_pct"]
+        if burst_override is not None:
+            # Reassign existing recent category rows, as in the historical stress test.
+            difference = vendor_30d - cohort["vendor_category_30d"]
+            if difference > cohort["recent_other_vendors"]:
+                raise ValueError("The simulated count exceeds the available recent same-category awards.")
+            vendor_share += 100 * difference / cohort["prior_award_count"]
+        if share_override is not None:
+            if share_override * cohort["prior_award_count"] / 100 + 1e-9 < vendor_30d:
+                raise ValueError("The annual supplier share cannot imply fewer awards than the 30-day count.")
+            vendor_share = share_override
         q_days = int(((award_day + pd.offsets.QuarterEnd(0)) - award_day).days)
 
         x_vec = np.array([
@@ -1977,17 +2161,6 @@ class LiveXAIEngine:
         ], dtype=float)
 
         scr = self.award_screen
-        if_score = float(-scr["forest"].score_samples(x_vec[None, :])[0])
-        eif_arr, exiffi_arr = scr["extended"].score(scr["scaler"].transform(x_vec[None, :]), explain=True)
-        eif_score = float(eif_arr[0])
-        shap_vals, base_path, loc_d = self._explain_single("award", scr, x_vec)
-        _, imb_d = compute_imbalance_diffi(scr["forest"], x_vec[None, :], outlier_mask=np.array([True]))
-
-        if_cut = float(scr["cutoffs"]["Isolation Forest"])
-        eif_cut = float(scr["cutoffs"]["Extended Isolation Forest"])
-        is_if = if_score > if_cut
-        is_eif = eif_score > eif_cut
-        feat_names = list(FEATURES.values())
         contexts = [
             f"₱{amount:,.0f} vs ₱{peer_med:,.0f} ({peer_scope})",
             f"{vendor_share:.2f}% prior 365d share",
@@ -1998,7 +2171,7 @@ class LiveXAIEngine:
 
         row_dict = {
             **inputs, **cohort,
-            "vendor_share_pct": round(vendor_share, 4),
+            "vendor_share_pct": vendor_share,
             "vendor_category_30d": vendor_30d,
             "days_to_quarter_end": q_days,
             "hypothetical_vendor_overrides": share_override is not None or burst_override is not None,
@@ -2043,24 +2216,7 @@ class LiveXAIEngine:
             "status": "scored", "scoring_status": "scored", "history": history,
             "input": row_dict,
             "vendor_profile": v_prof_out,
-            "feature_names": feat_names,
-            "feature_vector": [round(float(v), 6) for v in x_vec],
-            "anomaly_score": round(if_score, 6),
-            "extended_score": round(eif_score, 6),
-            "cutoff": round(if_cut, 6),
-            "extended_cutoff": round(eif_cut, 6),
-            "review": bool(is_if),
-            "extended_review": bool(is_eif),
-            "tree_base": round(float(base_path), 6),
-            "tree_path_length": round(float(base_path + float(np.sum(shap_vals))), 6),
-            "tree_shap": [round(float(v), 6) for v in shap_vals],
-            "local_diffi": [round(float(v), 6) for v in loc_d],
-            "imbalance_diffi": [round(float(v), 6) for v in imb_d[0]],
-            "exiffi": [round(float(v), 6) for v in exiffi_arr[0]],
-            "waterfall": build_shap_waterfall(
-                shap_vals, base_path, int(scr["forest"].max_samples_), feat_names, if_cut, contexts
-            ),
-            "consensus": compute_xai_consensus(shap_vals, loc_d, exiffi_arr[0], feat_names, is_if, is_eif),
+            **self._score_explained("award", scr, x_vec, contexts),
             "sensitivity": recourse_obj,
             "recourse": recourse_obj,
             "counterfactual": recourse_obj,
@@ -2093,7 +2249,7 @@ class LiveXAIEngine:
         kind = _clean_text(payload.get("kind")).casefold()
         scr, eval_df, id_col = self._screen_and_id_col(kind)
         rec_id_raw = _clean_text(payload.get("record_id"))
-        overrides = payload.get("overrides") or {}
+        overrides = payload.get("overrides", {})
         if not isinstance(overrides, dict):
             raise ValueError("overrides must be a dictionary.")
 
@@ -2111,98 +2267,45 @@ class LiveXAIEngine:
         orig_score = float(-scr["forest"].score_samples(x_base[None, :])[0])
         x_mod = x_base.copy()
 
-        if kind == "award":
-            peer_med = max(_opt_float(base_row.get("peer_median_php")) or 150_000.0, 1.0)
-            if (amt := _opt_float(overrides.get("contract_amount"))) is not None:
-                if amt <= 0:
-                    raise ValueError("contract_amount override must be positive.")
-                x_mod[0] = np.log10(amt / peer_med)
-            elif (alr := _opt_float(overrides.get("amount_log_ratio"))) is not None:
-                x_mod[0] = alr
-            if (vs := _opt_float(overrides.get("vendor_share_pct"))) is not None:
-                raise ValueError("Historical vendor share is a fixed context; it cannot be changed by this simulation.")
-            if (vc := _opt_float(overrides.get("vendor_category_30d"))) is not None:
-                raise ValueError("Historical vendor award counts are fixed context; they cannot be changed by this simulation.")
-            if (dq := _opt_float(overrides.get("days_to_quarter_end"))) is not None:
-                raise ValueError("Quarter-end context is derived from the historical record date.")
-            if (c365 := _opt_float(overrides.get("category_365d"))) is not None:
-                raise ValueError("Historical category volume is fixed context.")
-
-        elif kind == "tender":
-            bud_med = max(_opt_float(base_row.get("budget_peer_median_php")) or 300_000.0, 1.0)
-            win_med = max(_opt_float(base_row.get("window_peer_median_days")) or 7.0, 1.0)
-            if (abc := _opt_float(overrides.get("approved_budget_php"))) is not None:
-                if abc <= 0:
-                    raise ValueError("approved_budget_php override must be positive.")
-                x_mod[0] = np.log10(abc / bud_med)
-            elif (blr := _opt_float(overrides.get("budget_log_ratio"))) is not None:
-                x_mod[0] = blr
-            if (win := _opt_float(overrides.get("notice_window_days"))) is not None:
-                if win <= 0:
-                    raise ValueError("notice_window_days override must be positive.")
-                x_mod[1] = np.log10(win / win_med)
-            elif (wlr := _opt_float(overrides.get("window_log_ratio"))) is not None:
-                x_mod[1] = wlr
-            if (pms := _opt_float(overrides.get("prior_mode_share"))) is not None:
-                raise ValueError("Historical mode share is fixed context; it cannot be changed by this simulation.")
-            if (pcs := _opt_float(overrides.get("prior_class_share"))) is not None:
-                raise ValueError("Historical classification share is fixed context; it cannot be changed by this simulation.")
-            if (dq := _opt_float(overrides.get("days_to_quarter_end"))) is not None:
-                raise ValueError("Quarter-end context is derived from the historical record date.")
-
-        else:  # dpwh
-            abc_med = max(_opt_float(base_row.get("abc_peer_median_php")) or 9_000_000.0, 1.0)
-            for r_key in ("cost_abc_ratio", "cost_abc_ratio_feat"):
-                if (rat := _opt_float(overrides.get(r_key))) is not None:
-                    if rat <= 0:
-                        raise ValueError("cost_abc_ratio override must be positive.")
-                    x_mod[0] = rat
-                    break
-            if (abc_p := _opt_float(overrides.get("abc_php"))) is not None:
-                if abc_p <= 0:
-                    raise ValueError("abc_php override must be positive.")
-                x_mod[1] = np.log10(abc_p / abc_med)
-            elif (alr := _opt_float(overrides.get("abc_log_ratio"))) is not None:
-                x_mod[1] = alr
-            for v_key in ("variance_days", "variance_days_feat"):
-                if (vd := _opt_float(overrides.get(v_key))) is not None:
-                    x_mod[2] = vd
-                    break
-            if (dur := _opt_float(overrides.get("planned_duration_days"))) is not None:
-                x_mod[3] = max(1.0, dur)
-            if (dens := _opt_float(overrides.get("barangay_project_density"))) is not None:
-                raise ValueError("Historical barangay density is fixed context.")
-
-        if_score = float(-scr["forest"].score_samples(x_mod[None, :])[0])
-        eif_arr, exiffi_arr = scr["extended"].score(scr["scaler"].transform(x_mod[None, :]), explain=True)
-        eif_score = float(eif_arr[0])
-        shap_vals, base_path, loc_d = self._explain_single(kind, scr, x_mod)
-
-        if_cut = float(scr["cutoffs"]["Isolation Forest"])
-        eif_cut = float(scr["cutoffs"]["Extended Isolation Forest"])
-        is_if = if_score > if_cut
-        is_eif = eif_score > eif_cut
-        feat_names = list(scr["features"].values())
+        references = {}
+        changed = set()
+        for key in overrides:
+            # Accept either domain units or the corresponding model input, never both.
+            aliases = WHATIF_INPUTS[kind]
+            if key in aliases:
+                feature, reference = aliases[key]
+            elif key in {name for name, _ in aliases.values()}:
+                feature, reference = key, None
+            else:
+                raise ValueError(f"{key} is fixed or unsupported for {kind} simulations.")
+            if feature in changed:
+                raise ValueError(f"Supply only one override for {feature}.")
+            changed.add(feature)
+            value = _input_number(overrides, key)
+            if value is None:
+                raise ValueError(f"{key} must be a finite number.")
+            if key == "notice_window_days" and not (value.is_integer() and 1 <= value <= 365):
+                raise ValueError("notice_window_days must be a whole number from 1 to 365.")
+            if key == "planned_duration_days" and not value.is_integer():
+                raise ValueError("planned_duration_days must be a whole number.")
+            if (reference or feature in {"cost_abc_ratio_feat", "planned_duration_days"}) and value <= 0:
+                raise ValueError(f"{key} must be positive.")
+            if reference:
+                median = _opt_float(base_row.get(reference) if rec_id_raw else scr["groups"]["Training"][reference].median())
+                if median is None or median <= 0:
+                    raise ValueError(f"No usable reference for {key}.")
+                references[reference] = median
+                value = np.log10(value / median)
+            x_mod[list(scr["features"]).index(feature)] = value
 
         return {
             "kind": kind,
             "record_id": rec_id_raw or None,
             "scope": "model_input_sensitivity",
-            "original_score": round(orig_score, 6),
-            "anomaly_score": round(if_score, 6),
-            "extended_score": round(eif_score, 6),
-            "review": bool(is_if),
-            "extended_review": bool(is_eif),
-            "cutoff": round(if_cut, 6),
-            "extended_cutoff": round(eif_cut, 6),
-            "feature_vector": [round(float(v), 6) for v in x_mod],
-            "waterfall": build_shap_waterfall(
-                shap_vals, base_path, int(scr["forest"].max_samples_), feat_names, if_cut
-            ),
-            "tree_shap": [round(float(v), 6) for v in shap_vals],
-            "local_diffi": [round(float(v), 6) for v in loc_d],
-            "exiffi": [round(float(v), 6) for v in exiffi_arr[0]],
-            "consensus": compute_xai_consensus(shap_vals, loc_d, exiffi_arr[0], feat_names, is_if, is_eif),
+            "baseline": "record" if rec_id_raw else "training_medians",
+            "references": references,
+            "original_score": orig_score,
+            **self._score_explained(kind, scr, x_mod),
         }
 
     def get_2d_surface(

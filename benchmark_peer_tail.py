@@ -37,6 +37,8 @@ class Scenario:
     label: str
     eligible: np.ndarray
     synthetic: np.ndarray
+    # Absolute edited days in eligible-row order; award scenarios have no tender window.
+    synthetic_window_days: np.ndarray | None = None
 
 
 def split_features(frame, keys):
@@ -75,13 +77,15 @@ def make_scenarios(kind: str, evaluation, values: np.ndarray) -> list[Scenario]:
     elif kind == "tender":
         windows = evaluation.notice_window_days.to_numpy()
         for factor in (2.0, 4.0):
-            cases.append(Scenario(f"Budget ×{factor:g}", all_rows, amount(factor)))
+            cases.append(Scenario(f"Budget ×{factor:g}", all_rows, amount(factor), windows.copy()))
         for factor, divisor in ((1.0, 1.5), (1.0, 2.0), (2.0, 2.0), (4.0, 2.0)):
             cohort = np.flatnonzero(windows > 1)
             x = amount(factor)[cohort]
-            x[:, 1] += np.log10(np.maximum(1.0, np.floor(windows[cohort] / divisor)) / windows[cohort])
+            # Keep the absolute count before converting the edit to a peer-feature delta.
+            day_counts = np.maximum(1.0, np.floor(windows[cohort] / divisor))
+            x[:, 1] += np.log10(day_counts / windows[cohort])
             label = f"Window ÷{divisor:g}" if factor == 1.0 else f"Budget ×{factor:g} and window ÷{divisor:g}"
-            cases.append(Scenario(label, cohort, x))
+            cases.append(Scenario(label, cohort, x, day_counts.astype(np.int64)))
     else:
         raise ValueError(f"Unknown domain: {kind}")
     return cases

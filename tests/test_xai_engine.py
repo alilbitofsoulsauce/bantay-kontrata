@@ -165,6 +165,13 @@ class ImbalanceDiffiTests(unittest.TestCase):
 
 
 class ShapWaterfallTests(unittest.TestCase):
+    def test_path_conversion_preserves_scores_near_strict_cutoff(self) -> None:
+        score = 0.50000003
+        waterfall = build_shap_waterfall([0.0], -np.log2(score), 2, ["Amount"], 0.50000001)
+        self.assertTrue(waterfall["above_cutoff"])
+        self.assertGreater(waterfall["final_score"], waterfall["cutoff"])
+        self.assertEqual(waterfall["steps"][0]["score_after"], waterfall["final_score"])
+
     def test_exact_path_to_score_mapping_and_ordering(self) -> None:
         screen_res = _make_synthetic_screen("award")
         forest = screen_res["forest"]
@@ -228,7 +235,7 @@ class XAIConsensusTests(unittest.TestCase):
             eif_flag=False,
         )
         self.assertEqual(normal["tier"], "normal")
-        self.assertEqual(normal["label"], "Within normal peer range")
+        self.assertEqual(normal["label"], "Not flagged by either forest")
         self.assertFalse(normal["both_forests_flag"])
 
         oblique_only = compute_xai_consensus(
@@ -240,7 +247,7 @@ class XAIConsensusTests(unittest.TestCase):
             eif_flag=True,
         )
         self.assertEqual(oblique_only["tier"], "oblique_only")
-        self.assertEqual(oblique_only["label"], "EIF oblique interaction flag")
+        self.assertEqual(oblique_only["label"], "EIF-only screen flag")
         self.assertFalse(oblique_only["both_forests_flag"])
 
         high = compute_xai_consensus(
@@ -278,8 +285,9 @@ class XAIConsensusTests(unittest.TestCase):
             if_flag=True,
             eif_flag=True,
         )
-        self.assertEqual(divergent["tier"], "oblique_interaction")
-        self.assertEqual(divergent["agreement_count"], 1)
+        self.assertEqual(divergent["tier"], "no_consensus")
+        self.assertEqual(divergent["agreement_count"], 0)
+        self.assertIsNone(divergent["top_feature"])
         self.assertTrue(len(divergent["summary"]) > 20)
 
 
@@ -362,6 +370,17 @@ class StatutoryChecksTests(unittest.TestCase):
 
 
 class CounterfactualRecourseTests(unittest.TestCase):
+    def test_small_relative_changes_to_large_amounts_remain_replayable(self) -> None:
+        from xai_engine import _format_recourse_changes, _mutable_spec
+
+        x = np.array([1., 0., 0., 0., 0.])
+        row = {"contract_amount": 10_000_000., "peer_median_php": 1_000_000.}
+        specs = _mutable_spec("award", row, x)
+        candidate = x.copy()
+        candidate[0] = np.log10(9_999_990. / row["peer_median_php"])
+        changes = _format_recourse_changes(specs, x, candidate)
+        self.assertEqual([change["to_val"] for change in changes], [9_999_990.])
+
     def test_recourse_across_award_tender_and_dpwh(self) -> None:
         configs = [
             (

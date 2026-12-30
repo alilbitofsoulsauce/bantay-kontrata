@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
@@ -18,7 +18,11 @@ OUTCOMES = ("follow_up_supported", "no_follow_up_supported", "insufficient_evide
 CSV_FIELDS = ("review_id", "bid_reference", "outcome", "evidence_reference")
 SNAPSHOT_FIELDS = {"schema_version", "stage", "as_of", "dataset_sha256", "eligible_ids",
                    "incumbent_ids", "challenger_ids"}
+AS_SEEN_FIELDS = {"evidence_mode", "observation_cutoff", "observation_receipt"}
+OBSERVATION_FIELDS = {"schema_version", "stage", "dataset_sha256", "captured_at"}
+PHILIPPINE_TIME = timezone(timedelta(hours=8))
 MAX_INPUT_BYTES = 64 * 1024 * 1024
+MAX_RECEIPT_BYTES = 4096
 
 
 def canonical(value):
@@ -40,6 +44,42 @@ def iso_day(value):
     return date.fromisoformat(value)
 
 
+def observation_instant(value, *, utc_only=False):
+    suffix = "Z" if utc_only else r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
+    pattern = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?"
+    if not isinstance(value, str) or not re.fullmatch(pattern + suffix, value) or value.endswith("-00:00"):
+        raise ValueError("Observation timestamps require RFC 3339 with an explicit known offset.")
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("Invalid observation timestamp.") from exc
+
+
+def utc_text(value):
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def validate_observation_receipt(receipt, dataset_sha256, cutoff, as_of):
+    """Check local custody for the exact dataset; never infer publisher or source availability."""
+    if (not isinstance(receipt, dict) or set(receipt) != OBSERVATION_FIELDS
+            or type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1
+            or receipt["stage"] != "tender" or not is_hex(receipt["dataset_sha256"])):
+        raise ValueError("Invalid tender observation receipt.")
+    if receipt["dataset_sha256"] != dataset_sha256:
+        raise ValueError("Observation receipt is for a different dashboard dataset.")
+    captured = observation_instant(receipt["captured_at"], utc_only=True)
+    deadline = observation_instant(cutoff)
+    if captured > deadline:
+        raise ValueError("Dashboard was captured after the observation cutoff.")
+    try:
+        local_day = deadline.astimezone(PHILIPPINE_TIME).date()
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("Invalid observation cutoff calendar date.") from exc
+    if iso_day(as_of) != local_day:
+        raise ValueError("Publication cutoff must match the Philippine date of the observation cutoff.")
+    return utc_text(deadline)
+
+
 def valid_reference(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9]{1,30}", value) is not None
 
@@ -53,11 +93,19 @@ def reference_list(value, name):
 
 
 def validate_snapshot(snapshot):
-    if (not isinstance(snapshot, dict) or set(snapshot) != SNAPSHOT_FIELDS
-            or type(snapshot["schema_version"]) is not int or snapshot["schema_version"] != 1
+    version = snapshot.get("schema_version") if isinstance(snapshot, dict) else None
+    fields = SNAPSHOT_FIELDS | AS_SEEN_FIELDS if version == 2 else SNAPSHOT_FIELDS
+    if (type(version) is not int or version not in (1, 2) or set(snapshot) != fields
             or snapshot["stage"] != "tender" or not is_hex(snapshot["dataset_sha256"])):
         raise ValueError("Invalid tender snapshot schema or dataset SHA-256.")
     iso_day(snapshot["as_of"])
+    if version == 2:
+        if snapshot["evidence_mode"] != "as_seen":
+            raise ValueError("Invalid tender snapshot evidence mode.")
+        cutoff = validate_observation_receipt(snapshot["observation_receipt"], snapshot["dataset_sha256"],
+                                              snapshot["observation_cutoff"], snapshot["as_of"])
+        if cutoff != snapshot["observation_cutoff"]:
+            raise ValueError("Frozen observation cutoff must use canonical UTC.")
     eligible = set(reference_list(snapshot["eligible_ids"], "eligible_ids"))
     if not eligible:
         raise ValueError("The frozen tender cohort is empty.")
@@ -68,14 +116,16 @@ def validate_snapshot(snapshot):
     return snapshot
 
 
-def review_snapshot_from_dashboard(payload, as_of, challenger):
-    """Accept a frozen release's canonical dataset, with its snapshot digest verified."""
-    if challenger not in {"timing", "mixed"} or not isinstance(payload, dict):
-        raise ValueError("Use a verified dashboard and an explicit 'timing' or 'mixed' queue.")
+def dashboard_dataset_sha256(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Expected a verified dashboard dataset.")
     edition = payload.get("snapshot_id")
     if not is_hex(edition) or digest({k: v for k, v in payload.items() if k != "snapshot_id"}) != edition:
         raise ValueError("Dashboard snapshot checksum is missing or does not match.")
-    cutoff = iso_day(as_of)
+    return edition
+
+
+def dashboard_tenders(payload):
     try:
         records = payload["tender"]["records"]
         comparison = payload["tender_model_comparison"]["by_reference"]
@@ -85,17 +135,43 @@ def review_snapshot_from_dashboard(payload, as_of, challenger):
         raise ValueError("Malformed dashboard tender comparison.")
     if not records:
         raise ValueError("No evaluated tenders in the dashboard.")
+    return records, comparison
+
+
+def capture_observation(payload):
+    """Stamp custody of this canonical dataset using the current local system clock."""
+    edition = dashboard_dataset_sha256(payload)
+    dashboard_tenders(payload)
+    return {"schema_version": 1, "stage": "tender", "dataset_sha256": edition,
+            "captured_at": utc_text(datetime.now(timezone.utc))}
+
+
+def review_snapshot_from_dashboard(payload, as_of, challenger, *, observation_receipt=None,
+                                   observation_cutoff=None):
+    """Freeze retrospectively unless supplied trusted custody of this exact canonical dataset."""
+    if challenger not in {"timing", "mixed"} or not isinstance(payload, dict):
+        raise ValueError("Use a verified dashboard and an explicit 'timing' or 'mixed' queue.")
+    edition = dashboard_dataset_sha256(payload)
+    cutoff = iso_day(as_of)
+    if (observation_receipt is None) != (observation_cutoff is None):
+        raise ValueError("As-seen mode requires both an observation receipt and an observation cutoff.")
+    observation = {}
+    if observation_receipt is not None:
+        normalized_cutoff = validate_observation_receipt(observation_receipt, edition, observation_cutoff, as_of)
+        observation = {"schema_version": 2, "evidence_mode": "as_seen",
+                       "observation_cutoff": normalized_cutoff, "observation_receipt": dict(observation_receipt)}
+    records, comparison = dashboard_tenders(payload)
     incumbent = {}
     experimental = {}
     for rec in records:
         try:
             ref = rec["bid_reference"]
-            observed = iso_day(rec["published_date"])
+            published = iso_day(rec["published_date"])
             rank = rec["rank"]
             lane = comparison[ref][challenger]
         except (KeyError, TypeError) as exc:
             raise ValueError("Tender comparison does not cover the frozen holdout exactly.") from exc
-        if not valid_reference(ref) or ref in incumbent or observed > cutoff:
+        if not valid_reference(ref) or ref in incumbent or published > cutoff:
             raise ValueError("Tender IDs must be unique and not postdate the declared evidence date.")
         if type(rank) is not int or not 1 <= rank <= len(records):
             raise ValueError("Malformed incumbent queue rank.")
@@ -115,6 +191,7 @@ def review_snapshot_from_dashboard(payload, as_of, challenger):
         "schema_version": 1, "stage": "tender", "as_of": as_of, "dataset_sha256": edition,
         "eligible_ids": sorted(incumbent), "incumbent_ids": sorted(incumbent, key=incumbent.__getitem__),
         "challenger_ids": sorted(experimental, key=experimental.__getitem__),
+        **observation,
     })
 
 
@@ -220,8 +297,13 @@ def summarize(snapshot, key, reviews):
         }
 
     pending = sum(row["pending"] for row in counts.values())
+    evidence = {}
+    if snapshot["schema_version"] == 2:
+        evidence = {"evidence_mode": "as_seen", "observation_cutoff": snapshot["observation_cutoff"],
+                    "dashboard_captured_at": snapshot["observation_receipt"]["captured_at"]}
     return {
         "interpretation": "Share of queue with source-supported follow-up, never proof of wrongdoing.",
+        **evidence,
         "data_edition_sha256": expected["dataset_sha256"], "budget_per_queue": budget,
         "status": "incomplete" if pending else "sample_reviewed",
         "pending": pending, "strata": strata,
@@ -247,6 +329,17 @@ def unique_json(pairs):
 
 def load_json(path):
     return json.loads(bounded_text(path), object_pairs_hook=unique_json)
+
+
+def load_observation_receipt(path):
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_RECEIPT_BYTES + 1)
+    if len(raw) > MAX_RECEIPT_BYTES:
+        raise ValueError("Observation receipt exceeds 4096 bytes.")
+    try:
+        return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_json)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("Invalid tender observation receipt.") from exc
 
 
 def load_dashboard(path):
@@ -291,11 +384,16 @@ def load_reviews(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    freeze = commands.add_parser("snapshot", help="Freeze a verified local dashboard edition.")
+    capture = commands.add_parser("capture", help="Record local custody of a verified dashboard dataset now.")
+    capture.add_argument("--dashboard", type=Path, required=True)
+    capture.add_argument("--output", type=Path, required=True)
+    freeze = commands.add_parser("snapshot", help="Freeze a retrospective or receipt-bound as-seen dashboard dataset.")
     freeze.add_argument("--dashboard", type=Path, required=True)
-    freeze.add_argument("--as-of", required=True, help="Date of the frozen evidence (YYYY-MM-DD).")
+    freeze.add_argument("--as-of", required=True, help="Publication date cutoff (YYYY-MM-DD), not observation evidence.")
     freeze.add_argument("--challenger", choices=("timing", "mixed"), required=True)
     freeze.add_argument("--output", type=Path, required=True)
+    freeze.add_argument("--as-seen-receipt", type=Path, help="Trusted local custody receipt for this exact dataset.")
+    freeze.add_argument("--observation-cutoff", help="Latest allowed dashboard capture, an RFC 3339 timestamp with offset.")
 
     for name in ("draw", "summarize"):
         cmd = commands.add_parser(name)
@@ -308,10 +406,20 @@ def main():
             cmd.add_argument("--seed", help="Optional pre-registered 64-character lowercase hex seed.")
     args = parser.parse_args()
     try:
-        if args.command == "snapshot":
-            result = review_snapshot_from_dashboard(load_dashboard(args.dashboard), args.as_of, args.challenger)
+        if args.command == "capture":
+            write_new_json(args.output, capture_observation(load_dashboard(args.dashboard)))
+            print("Recorded local custody of the exact dashboard dataset; not an external timestamp.")
+        elif args.command == "snapshot":
+            if (args.as_seen_receipt is None) != (args.observation_cutoff is None):
+                raise ValueError("As-seen mode requires both an observation receipt and an observation cutoff.")
+            receipt = load_observation_receipt(args.as_seen_receipt) if args.as_seen_receipt is not None else None
+            result = review_snapshot_from_dashboard(
+                load_dashboard(args.dashboard), args.as_of, args.challenger,
+                observation_receipt=receipt, observation_cutoff=args.observation_cutoff,
+            )
             write_new_json(args.output, result)
-            print(f"Frozen {len(result['eligible_ids'])} eligible tenders; no reviewer labels were generated.")
+            suffix = " (as-seen, locally receipted)" if result["schema_version"] == 2 else ""
+            print(f"Frozen {len(result['eligible_ids'])} eligible tenders{suffix}; no reviewer labels were generated.")
         else:
             frozen = load_json(args.snapshot)
             if args.command == "draw":

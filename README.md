@@ -21,15 +21,11 @@ if ($LASTEXITCODE -ne 0) { throw "Dashboard build failed." }
 $dashboard = Join-Path $out "Bantay_Kontrata_Dashboard.html"
 if (-not (Test-Path -LiteralPath $dashboard -PathType Leaf)) { throw "Dashboard file missing." }
 
-# Use this PowerShell session for the local demo only.
-Remove-Item Env:BANTAY_RELEASE_ROOT -ErrorAction SilentlyContinue
-$env:BANTAY_REVIEW_MODE = "demo"
-$env:BANTAY_TRUSTED_HOSTS = "localhost,127.0.0.1"
-$env:BANTAY_TRUSTED_PROXY = "0"
-& $py -B app.py --host 127.0.0.1 --port 8000 --dashboard $dashboard --data-dir .\data
+# Open the fresh build as a loopback-only, read-only demo.
+& $py -B tools/launch_local_review.py --port 8000 --dashboard $dashboard --data-dir .\data
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The demo does not open or create a review database. Press **Ctrl+C** in its terminal to stop it. You can also open the freshly built `Bantay_Kontrata_Dashboard.html` directly from `$out`. The file works without the server for viewing prepared cases; original source links still need internet access.
+Wait for this launcher’s `Open … in your browser` line, then open that address on the same computer while the launcher is running. If it exits with a nonzero status during startup, stop and don't open a previous localhost tab. For a busy port, choose another `--port` and use the new address printed by the launcher. This demo does not open or create a review database. Press **Ctrl+C** in its terminal to stop it. You can also open the retained `Bantay_Kontrata_Dashboard.html` directly from `$out` to view and print prepared cases, without a server or deployment. Live scoring and server-saved reviews are not available in the direct file; original source links still need internet access.
 
 ## What to try first
 
@@ -44,13 +40,17 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The demo does not open or c
 
 ## Tests and documentation
 
-With the same Python environment, run:
+Read the [XAI readiness assessment](docs/XAI_READINESS.md) before using these queues. Both forests flagged every Civil Works and General Support Services tender in the bundled evaluation period. Use the explanations for supervised historical review only.
+
+With the same Python environment, run the full suite and a temporary rebuild, or replay a dashboard you already built.
 
 ```powershell
 & $py -B tools/validate_project.py all
+# To check a retained build separately
+& $py -B tools/verify_xai.py $dashboard --data .\data
 ```
 
-This runs the Python suite and rebuilds in a separate temporary directory. Put Node.js on your PATH for the browser-side JavaScript checks in the suite.
+The rebuild runs the same XAI replay and removes its temporary output afterward. Replay refits the forests, compares the exported scores and explanations, checks what-if results and prints flag counts by group. Use the steps above to keep a dashboard you can open. Put Node.js on your PATH for the browser-side JavaScript checks in the suite.
 
 - [Operator runbook](docs/school/OPERATOR_RUNBOOK.md): local notes, backup, recovery and verified editions.
 - [Methodology and evaluation](docs/school/METHODOLOGY_AND_EVALUATION.md): model inputs, time splits and what the results support.

@@ -30,6 +30,30 @@ def fixture(n=60):
 
 
 class HistoricalTenderModels(unittest.TestCase):
+    def test_replay_checks_delivered_rankings_and_explanations_including_ties(self):
+        from publish_dashboard import snapshot_tender_policy
+        from tools.verify_xai import verify_tender_lenses
+        result = fixture()
+        bundle = snapshot_tender_policy(result)
+        report = verify_tender_lenses(bundle, result)
+        self.assertEqual(report["capacity"], 3)
+        self.assertEqual(report["checked_rows"], 60)
+        self.assertEqual(report["mixed"]["cutoff_equal_records"], 12)
+        self.assertEqual(report["timing"]["tie_break_dependent_slots"], 3)
+        for channel, field, wrong in [
+            ("mixed", "rank", 0), ("timing", "queued", 1), ("timing", "score", .111),
+            (None, "timing_contribution", .2), (None, "leading_channel", "none"),
+            (None, "outside_training_support", False),
+        ]:
+            changed = deepcopy(bundle)
+            row = changed["by_reference"]["30000"]
+            (row[channel] if channel else row)[field] = wrong
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify_tender_lenses(changed, result)
+        changed = dict(bundle, source_sha256={})
+        with self.assertRaises(ValueError):
+            verify_tender_lenses(changed, result)
+
     def test_exact_frozen_transform_and_capacity_for_each_lens(self):
         r = fixture()
         bundle = build_tender_model_comparison(r)

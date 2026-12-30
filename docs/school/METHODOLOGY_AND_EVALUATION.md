@@ -43,7 +43,7 @@ The corrected replay always ranked all 516 records at **26 seats** (about 5% cap
 | Contextual joint rarity | 43.4% | 13.4% |
 | Isolation Forest incumbent | 4.7% | 2.2% |
 
-The simple timing lens did well for timing-shaped edits. PeerTail recovered more of its weakest isolated edit family. The [earlier six-scenario experiment](../tender_policy_full_cohort_v1.json) has a different workload mix and must not be pooled with this table. Not one result is an estimate of real anomaly, fraud or noncompliance detection.
+The simple timing lens did well for timing-shaped edits. PeerTail recovered more of its weakest isolated edit family. The [separate six-scenario experiment, v2](../tender_policy_full_cohort_v2.json) corrects the raw comparator to use observed calendar days. The [archived v1](../tender_policy_full_cohort_v1.json) called its peer-normalized interval comparator raw. These six-scenario results have a different workload mix and must not be pooled with this table. Not one result is an estimate of real anomaly, fraud or noncompliance detection.
 
 On untouched records, the timing-only cutoff tied **42 tenders for nine seats**; mixed PeerTail tied **eight for three**. Both filled 26 seats. Timing and incumbent had zero overlap at this capacity even under alternative timing tie-breaks. Mixed PeerTail's overlap with incumbent is three to five depending on the tied cases. These are exact selection properties, not quality measures. See the [sealed queue audit](../TENDER_QUEUE_AUDIT.md).
 
