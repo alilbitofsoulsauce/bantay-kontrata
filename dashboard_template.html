@@ -403,6 +403,11 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 #tenderLineItemBudgetAuditPicker{margin-bottom:12px}
 #tenderLineItemBudgetAuditSelect{display:block;min-width:0;max-width:100%}
 #tenderLineItemBudgetAuditDetail .evidence-list strong{white-space:pre-wrap}
+#tenderLineItemNoticeBudgetAudit{margin:0 0 12px;min-width:0;overflow-wrap:anywhere}
+#tenderLineItemNoticeBudgetAudit summary,#tenderLineItemNoticeBudgetAuditPrint,#tenderLineItemNoticeBudgetAuditSelect{min-height:44px}
+#tenderLineItemNoticeBudgetAuditPicker{margin-bottom:12px}
+#tenderLineItemNoticeBudgetAuditSelect{display:block;min-width:0;max-width:100%}
+#tenderLineItemNoticeBudgetAuditDetail .evidence-list strong{white-space:pre-wrap}
 .tender-line-quantity-rows{overflow-wrap:anywhere}
 #awardPublicationChronologyAudit{margin:0 0 12px;min-width:0;overflow-wrap:anywhere}
 #awardPublicationChronologyAudit summary,#awardPublicationChronologyAuditPrint,#awardPublicationChronologyAuditSelect{min-height:44px}
@@ -793,6 +798,16 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
       <select id="tenderLineItemBudgetAuditSelect" aria-controls="tenderLineItemBudgetAuditDetail"></select>
     </div>
     <div id="tenderLineItemBudgetAuditDetail"></div>
+  </details>
+  <details class="brief-details" id="tenderLineItemNoticeBudgetAudit" hidden>
+    <summary>Recorded item budget above notice ABC</summary>
+    <p class="small">Check a numbered line’s Item Budget against the notice-level ABC recorded on the very same tender row. No anomaly score is needed.</p>
+    <p id="tenderLineItemNoticeBudgetAuditStatus" aria-live="polite"></p>
+    <div id="tenderLineItemNoticeBudgetAuditPicker" hidden>
+      <label for="tenderLineItemNoticeBudgetAuditSelect">Tender and numbered line with a recorded item budget above its notice ABC</label>
+      <select id="tenderLineItemNoticeBudgetAuditSelect" aria-controls="tenderLineItemNoticeBudgetAuditDetail"></select>
+    </div>
+    <div id="tenderLineItemNoticeBudgetAuditDetail"></div>
   </details>
   <details class="brief-details" id="awardPublicationChronologyAudit" hidden>
     <summary>Recorded Award publication before Award Date</summary>
@@ -2562,7 +2577,7 @@ function requestSourceComparison(button, disclosure, matches, title, draw) {
 
 function initializeSourcePrintScope() {
   const workspace = id("evidence");
-  for (const disclosure of [id("tenderClockAudit"), id("tenderClosingDateAudit"), id("tenderProcurementModeAudit"), id("tenderLineItemQuantityAudit"), id("tenderLineItemBudgetAudit"), id("awardContractPeriodAudit"), id("awardPublicationChronologyAudit"), id("awardNtpChronologyAudit"), id("sourceAmountSyntaxAudit"), id("sourceAmountConflictAudit"), id("awardeeNameConflictAudit"), id("tenderNoticeOrderAudit"), id("awardTenderChronologyAudit"), id("awardNoticeBudgetAudit"), id("awardBidReferenceAudit"), id("awardStatusContext"), id("sourceAuditIndex")].filter(Boolean)) {
+  for (const disclosure of [id("tenderClockAudit"), id("tenderClosingDateAudit"), id("tenderProcurementModeAudit"), id("tenderLineItemQuantityAudit"), id("tenderLineItemBudgetAudit"), id("tenderLineItemNoticeBudgetAudit"), id("awardContractPeriodAudit"), id("awardPublicationChronologyAudit"), id("awardNtpChronologyAudit"), id("sourceAmountSyntaxAudit"), id("sourceAmountConflictAudit"), id("awardeeNameConflictAudit"), id("tenderNoticeOrderAudit"), id("awardTenderChronologyAudit"), id("awardNoticeBudgetAudit"), id("awardBidReferenceAudit"), id("awardStatusContext"), id("sourceAuditIndex")].filter(Boolean)) {
     const clear = () => { workspace.printIntent = null; };
     disclosure.addEventListener("focusin", clear);
     disclosure.addEventListener("change", () => workspace.cancelSourceIndexReturn?.());
@@ -2580,7 +2595,7 @@ window.addEventListener("beforeprint", () => {
   }
   const workspace = id("evidence");
   if (!workspace.hidden && selectedEvidence && workspace.printIntent === selectedEvidence &&
-      !id("tenderClockAudit").open && !id("tenderClosingDateAudit").open && !id("tenderProcurementModeAudit")?.open && !id("tenderLineItemQuantityAudit")?.open && !id("tenderLineItemBudgetAudit")?.open && !id("awardContractPeriodAudit")?.open && !id("awardPublicationChronologyAudit")?.open && !id("awardNtpChronologyAudit")?.open && !id("sourceAmountSyntaxAudit")?.open && !id("sourceAmountConflictAudit")?.open && !id("awardeeNameConflictAudit")?.open && !id("tenderNoticeOrderAudit")?.open && !id("awardTenderChronologyAudit")?.open && !id("awardNoticeBudgetAudit")?.open && !id("awardBidReferenceAudit")?.open && !id("awardStatusContext")?.open && !id("sourceAuditIndex")?.open) {
+      !id("tenderClockAudit").open && !id("tenderClosingDateAudit").open && !id("tenderProcurementModeAudit")?.open && !id("tenderLineItemQuantityAudit")?.open && !id("tenderLineItemBudgetAudit")?.open && !id("tenderLineItemNoticeBudgetAudit")?.open && !id("awardContractPeriodAudit")?.open && !id("awardPublicationChronologyAudit")?.open && !id("awardNtpChronologyAudit")?.open && !id("sourceAmountSyntaxAudit")?.open && !id("sourceAmountConflictAudit")?.open && !id("awardeeNameConflictAudit")?.open && !id("tenderNoticeOrderAudit")?.open && !id("awardTenderChronologyAudit")?.open && !id("awardNoticeBudgetAudit")?.open && !id("awardBidReferenceAudit")?.open && !id("awardStatusContext")?.open && !id("sourceAuditIndex")?.open) {
     drawEvidenceReport(id("printDossier"), selectedEvidence, true);
   } else {
     neutralPrint();
@@ -3180,6 +3195,7 @@ function selectTab(tab, focus = false, {skipInfrastructureRender = false} = {}) 
       id("tenderProcurementModeAudit")?.resetSourceLocators?.();
       id("tenderLineItemQuantityAudit")?.resetSourceLocators?.();
       id("tenderLineItemBudgetAudit")?.resetSourceLocators?.();
+      id("tenderLineItemNoticeBudgetAudit")?.resetSourceLocators?.();
       id("awardPublicationChronologyAudit")?.resetSourceLocators?.();
     }
   }
@@ -6449,6 +6465,47 @@ function renderTenderProcurementModeAudit() {
 /* ---------- SOURCE-ONLY TENDER LINE-ITEM QUANTITY AUDIT ---------- */
 function renderTenderLineItemQuantityAudit() { renderTenderLineItemComparison(false); }
 function renderTenderLineItemBudgetAudit() { renderTenderLineItemComparison(true); }
+function makeTenderLineItemValidators(){
+  const units=new Set(("unit units piece pieces pc pcs each ea millimeter millimeters millimetre millimetres mm "+
+    "centimeter centimeters centimetre centimetres cm meter meters metre metres m kilometer kilometers kilometre kilometres km "+
+    "milligram milligrams mg gram grams g kilogram kilograms kg milliliter milliliters millilitre millilitres ml liter liters litre litres l "+
+    "m2 m² m3 m³").split(" ").concat(["square meter","square meters","square metre","square metres","cubic meter","cubic meters","cubic metre","cubic metres"]));
+  // Eligibility folds ASCII only. Agreement always compares the untouched literal unit and other context cells.
+  const maxUnitLength=Math.max(...Array.from(units,v=>v.length));
+  const unitOK=s=>{
+    let i=0,j=s.length;
+    while(i<j && s.charCodeAt(i)===32)i++;
+    while(i<j && s.charCodeAt(j-1)===32)j--;
+    return j-i<=maxUnitLength && units.has(s.slice(i,j).replace(/[A-Z]/g,ch=>ch.toLowerCase()));
+  };
+  const ordinal=s=>typeof s==="string" && /^[1-9][0-9]*(?![\s\S])/.test(s);
+  function quantity(s){
+    const m=typeof s==="string" && /^[ \t]*([0-9]+)(?:\.([0-9]+))?[ \t]*(?![\s\S])/.exec(s);
+    if(!m)return null;
+    const whole=m[1].replace(/^0+/,"")||"0", digits=m[2]||"";
+    let end=digits.length;while(end && digits.charCodeAt(end-1)===48)end--;
+    const frac=digits.slice(0,end);
+    return frac?whole+"."+frac:whole==="0"?null:whole;
+  }
+  // The source parser accepts only ordinary positive peso spellings, exactly
+  // representable in centavos. Match the whole string, including line endings.
+  function recordedBudget(s){
+    const m=typeof s==="string" && /^[ \t]*(?:\u20b1[ \t]*)?([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.([0-9]{1,2}))?[ \t]*(?![\s\S])/.exec(s);
+    return m && (m[1].replaceAll(",","")+(m[2]||"").padEnd(2,"0")).replace(/^0+/,"") || null;
+  }
+  function exactPesos(cents){
+    const digits=cents.padStart(3,"0"), last=digits.length-2, first=last%3||3;
+    const groups=[digits.slice(0,first)];
+    for(let i=first;i<last;i+=3)groups.push(digits.slice(i,i+3));
+    return "PHP "+groups.join(",")+"."+digits.slice(last);
+  }
+  const cmp=(a,b)=>a<b?-1:a>b?1:0;
+  function quantityOrder(a,b){
+    const [ai,af=""]=a.split("."),[bi,bf=""]=b.split(".");
+    return ai.length-bi.length || cmp(ai,bi) || cmp(af,bf);
+  }
+  return {unitOK,ordinal,quantity,recordedBudget,exactPesos,cmp,quantityOrder};
+}
 function renderTenderLineItemComparison(budget) {
   const prefix=budget?"tenderLineItemBudgetAudit":"tenderLineItemQuantityAudit";
   const fieldKey=budget?"tender_line_item_budget_audit":"tender_line_item_quantity_audit";
@@ -6492,44 +6549,7 @@ function renderTenderLineItemComparison(budget) {
   const captions=["Bid Reference","Line Item Number","Notice Title","Classification","Solicitation Number","Item Name","Unit of Measure","Quantity"];
   if(budget){fields.push("item_budget_php");captions.push("Item Budget (PHP)");}
   const rawKeys=fields.map(k=>"raw_"+k), rowKeys=["source_release","source_sha256","source_record_number","observed_at",...rawKeys];
-  const units=new Set(("unit units piece pieces pc pcs each ea millimeter millimeters millimetre millimetres mm "+
-    "centimeter centimeters centimetre centimetres cm meter meters metre metres m kilometer kilometers kilometre kilometres km "+
-    "milligram milligrams mg gram grams g kilogram kilograms kg milliliter milliliters millilitre millilitres ml liter liters litre litres l "+
-    "m2 m² m3 m³").split(" ").concat(["square meter","square meters","square metre","square metres","cubic meter","cubic meters","cubic metre","cubic metres"]));
-  // Eligibility folds ASCII only. Agreement always compares the untouched literal unit and other context cells.
-  const maxUnitLength=Math.max(...Array.from(units,v=>v.length));
-  const unitOK=s=>{
-    let i=0,j=s.length;
-    while(i<j && s.charCodeAt(i)===32)i++;
-    while(i<j && s.charCodeAt(j-1)===32)j--;
-    return j-i<=maxUnitLength && units.has(s.slice(i,j).replace(/[A-Z]/g,ch=>ch.toLowerCase()));
-  };
-  const ordinal=s=>typeof s==="string" && /^[1-9][0-9]*(?![\s\S])/.test(s);
-  function quantity(s){
-    const m=typeof s==="string" && /^[ \t]*([0-9]+)(?:\.([0-9]+))?[ \t]*(?![\s\S])/.exec(s);
-    if(!m)return null;
-    const whole=m[1].replace(/^0+/,"")||"0", digits=m[2]||"";
-    let end=digits.length;while(end && digits.charCodeAt(end-1)===48)end--;
-    const frac=digits.slice(0,end);
-    return frac?whole+"."+frac:whole==="0"?null:whole;
-  }
-  // The source parser accepts only ordinary positive peso spellings, exactly
-  // representable in centavos. Match the whole string, including line endings.
-  function recordedBudget(s){
-    const m=typeof s==="string" && /^[ \t]*(?:\u20b1[ \t]*)?([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.([0-9]{1,2}))?[ \t]*(?![\s\S])/.exec(s);
-    return m && (m[1].replaceAll(",","")+(m[2]||"").padEnd(2,"0")).replace(/^0+/,"") || null;
-  }
-  function exactPesos(cents){
-    const digits=cents.padStart(3,"0"), last=digits.length-2, first=last%3||3;
-    const groups=[digits.slice(0,first)];
-    for(let i=first;i<last;i+=3)groups.push(digits.slice(i,i+3));
-    return "PHP "+groups.join(",")+"."+digits.slice(last);
-  }
-  const cmp=(a,b)=>a<b?-1:a>b?1:0;
-  function quantityOrder(a,b){
-    const [ai,af=""]=a.split("."),[bi,bf=""]=b.split(".");
-    return ai.length-bi.length || cmp(ai,bi) || cmp(af,bf);
-  }
+  const {unitOK,ordinal,quantity,recordedBudget,exactPesos,cmp,quantityOrder}=makeTenderLineItemValidators();
   const {usable,validStamp,ref}=makeTenderSourceValidators();
   const byPair=new Map(), cases=new Set(), files=new Map();
   let cited=0;
@@ -6718,6 +6738,189 @@ function renderTenderLineItemComparison(budget) {
     if(select.value && select.sourceIndexRoutes===routes)select.onchange();
   };
 }
+
+/* ---------- SOURCE-ONLY TENDER LINE-ITEM NOTICE BUDGET AUDIT ---------- */
+function renderTenderLineItemNoticeBudgetAudit() {
+  const prefix="tenderLineItemNoticeBudgetAudit", fieldKey="tender_line_item_notice_budget_audit";
+  const title="Recorded item budget above notice ABC", snapshot=data.snapshot_id;
+  const panel=id(prefix), status=id(prefix+"Status"), select=id(prefix+"Select"), picker=id(prefix+"Picker"), detail=id(prefix+"Detail");
+  const privateView=()=>typeof publicReviewDemo!=="undefined" && publicReviewDemo===false;
+  panel.resetSourceLocators=null; select.sourceIndexRoutes=null; select.sourceIndexUnavailable=false;
+  select.onchange=null; select.replaceChildren(); detail.replaceChildren(); picker.hidden=true;
+  panel.hidden=!privateView();
+  if(panel.hidden){panel.open=false;status.textContent="";return;}
+  if(!Object.hasOwn(data,fieldKey)){status.textContent="Item budget versus notice ABC comparison not included in this snapshot.";return;}
+  const report=data[fieldKey];
+  status.textContent="Item budget versus notice ABC comparison unavailable: incomplete or unsupported report.";
+  const shape=(o,required,optional=[])=>!!o && typeof o==="object" && !Array.isArray(o) &&
+    required.every(k=>Object.hasOwn(o,k)) && Object.keys(o).every(k=>required.includes(k)||optional.includes(k));
+  if(!shape(report,["schema_version","status","coverage","leads"],["reason","reviewer_check","limitations"]) ||
+      report.schema_version!==1 || !Array.isArray(report.leads) ||
+      ["reviewer_check","limitations"].some(k=>Object.hasOwn(report,k) && typeof report[k]!=="string"))return;
+  const c=report.coverage;
+  if(report.status==="unavailable" && report.reason==="observation_archive_unavailable" && c===null && !report.leads.length){
+    select.sourceIndexUnavailable=true;status.textContent="Comparison unavailable: no decoded observation archive.";return;
+  }
+  const counts=["source_rows","decoded_rows","legacy_rows","unusable_tender_rows","bound_tenders","empty_line_rows",
+    "unresolved_line_rows","header_unattested_rows","bound_line_item_pairs","bound_line_item_files",
+    "assessed_line_item_files","ambiguous_line_item_files","unassessed_line_item_files","flagged_line_item_files",
+    "flagged_line_item_pairs","flagged_tenders"];
+  if(Object.hasOwn(report,"reason") || !shape(c,counts) || counts.some(k=>!Number.isSafeInteger(c[k])||c[k]<0))return;
+  const [all,decoded,legacy,unusable,tenders,empty,unresolved,headers,pairs,groups,assessed,ambiguous,unassessed,
+    flaggedFiles,flaggedPairs,flaggedTenders]=counts.map(k=>c[k]);
+  const typed=decoded-unusable, numbered=typed-empty-unresolved;
+  if(all-legacy!==decoded || typed<0 || numbered<0 || !!typed!==!!tenders || tenders>typed || headers>typed ||
+      !!numbered!==!!pairs || pairs>groups || groups>numbered || groups-assessed-ambiguous!==unassessed ||
+      flaggedFiles>assessed || flaggedPairs!==report.leads.length || flaggedPairs>pairs || flaggedTenders>tenders ||
+      flaggedTenders>flaggedPairs || flaggedPairs>flaggedFiles || report.status!==(assessed?"assessed":"unavailable"))return;
+  const {ordinal,unitOK,quantity,recordedBudget,exactPesos}=makeTenderLineItemValidators();
+  const {usable,validStamp,ref}=makeTenderSourceValidators();
+  const fields=["bid_reference","line_item_number","notice_title","classification","solicitation_number","item_name",
+    "unit_of_measure","quantity","item_budget_php","approved_budget_php"];
+  const captions=["Bid Reference","Line Item Number","Notice Title","Classification","Solicitation Number","Item Name",
+    "Unit of Measure","Quantity","Item Budget (PHP)","Notice ABC: Approved Budget of the Contract (PHP)"];
+  const raw=fields.map(k=>"raw_"+k), rowKeys=["source_release","source_sha256","source_record_number","observed_at",
+    "item_budget_centavos","approved_budget_centavos",...raw];
+  const byPair=new Map(), cases=new Set(), files=new Map();
+  let cited=0, visibleGroups=0;
+  for(const lead of report.leads){
+    if(!shape(lead,["case_id","line_item_number","status","observations"]) || typeof lead.case_id!=="string" ||
+        !/^philgeps:tender:[1-9][0-9]*(?![\s\S])/.test(lead.case_id) || !ordinal(lead.line_item_number) ||
+        lead.status!=="recorded_item_budget_above_notice_abc" || !Array.isArray(lead.observations) || !lead.observations.length)return;
+    const bid=lead.case_id.split(":")[2], key=lead.case_id+"|"+lead.line_item_number, contexts=new Map();
+    if(byPair.has(key))return;
+    for(const row of lead.observations){
+      if(!shape(row,rowKeys) || raw.some(k=>typeof row[k]!=="string") || ref(row.raw_bid_reference)!==bid ||
+          row.raw_line_item_number!==lead.line_item_number || !usable(row.raw_notice_title) || !usable(row.raw_classification) ||
+          (row.raw_solicitation_number!=="" && !usable(row.raw_solicitation_number)) || !usable(row.raw_item_name) ||
+          !unitOK(row.raw_unit_of_measure) || !validStamp(row.observed_at) || typeof row.source_release!=="string" ||
+          !/^20[0-9]{2}Q[1-4](?![\s\S])/.test(row.source_release) || typeof row.source_sha256!=="string" ||
+          !/^[0-9a-f]{64}(?![\s\S])/.test(row.source_sha256) || !ordinal(row.source_record_number))return;
+      const q=quantity(row.raw_quantity), item=recordedBudget(row.raw_item_budget_php), abc=recordedBudget(row.raw_approved_budget_php);
+      if(q===null || item===null || abc===null || item!==row.item_budget_centavos || abc!==row.approved_budget_centavos ||
+          item.length<abc.length || (item.length===abc.length && item<=abc))return;
+      const digest=row.source_sha256, number=row.source_record_number, release=row.source_release;
+      const values=raw.map(k=>row[k]), ctx=[...values.slice(2,7),q,item];
+      // A question can recur in independent files with entirely different budgets,
+      // quantities or descriptions. Require within-file agreement, never across time.
+      const previous=contexts.get(digest);
+      if(previous && ctx.some((v,i)=>v!==previous[i]))return;
+      contexts.set(digest,ctx);
+      if(!files.has(digest))files.set(digest,{rows:new Map(),editions:new Map(),notices:new Map()});
+      const file=files.get(digest), prior=file.rows.get(number);
+      if((file.notices.has(bid) && file.notices.get(bid)!==abc) || (prior && values.some((v,i)=>v!==prior[i])))return;
+      file.notices.set(bid,abc);file.rows.set(number,values);
+      if(!file.editions.has(release))file.editions.set(release,{rows:new Set(),stamp:row.observed_at});
+      const edition=file.editions.get(release);
+      if(edition.rows.has(number) || edition.stamp!==row.observed_at)return;
+      edition.rows.add(number);cited++;
+    }
+    visibleGroups+=contexts.size;byPair.set(key,lead);cases.add(lead.case_id);
+  }
+  for(const file of files.values())for(const edition of file.editions.values())if(edition.rows.size!==file.rows.size)return;
+  // A positive file group cites *every* row, including aliases. Other rows
+  // can belong to another historical file even when its Tender and line match.
+  const free=numbered-cited, hidden=groups-flaggedFiles, hiddenPairs=pairs-flaggedPairs;
+  const extra=free-hidden, newOwners=tenders-flaggedTenders;
+  if(cases.size!==flaggedTenders || visibleGroups!==flaggedFiles || extra<0 || hiddenPairs>hidden ||
+      (!hidden && free!==0) || newOwners-empty-unresolved>hiddenPairs)return;
+  // Headers on numbered rows veto the corresponding file group. Neither an
+  // assessed nor an ambiguous group can contain one. Empty/unresolved rows
+  // may overlap the header count and are not subtracted a second time.
+  const numberedHeaderMax=unassessed?unassessed+extra:0;
+  if(headers-empty-unresolved>numberedHeaderMax ||
+      (hidden===1 && unassessed===1 && headers>empty+unresolved && headers<free))return;
+  // If a digest lacks the line headings, *all* its numbered rows have
+  // unattested headers. A lone hidden file cannot supply an arbitrary subset.
+  // Ambiguity, conversely, requires two conflicting physical rows in the
+  // same Tender/file. An empty attested row can supply the other notice ABC;
+  // unresolved/header rows veto that comparison. Two different numbered lines
+  // in one Tender/file can witness each other's notice-ABC conflict.
+  const mandatoryEmpty=Math.max(0,newOwners-hiddenPairs-unresolved);
+  const spareWitnesses=extra+empty-Math.max(mandatoryEmpty,headers-unresolved-unassessed);
+  if(ambiguous){
+    const perTender=new Map();
+    let mostVisible=0;
+    for(const lead of byPair.values()){
+      const n=(perTender.get(lead.case_id)||0)+1;perTender.set(lead.case_id,n);
+      if(n>mostVisible)mostVisible=n;
+    }
+    const extraNonheader=extra-Math.max(0,headers-unresolved-empty-unassessed);
+    // Decide how a lonely ambiguity can be witnessed before assigning empty
+    // rows to unrelated owners. With at most two lines per Tender, an odd
+    // number of groups cannot all share partners in pairs. Three lines allow
+    // a triple. No release order or source identity is invented here.
+    const possible=[1,2,3].some(lines=>{
+      if(lines>Math.min(pairs,ambiguous))return false;
+      const single=lines===1?ambiguous:lines===2?ambiguous%2:0;
+      if(single>spareWitnesses)return false;
+      const emptyWitnesses=Math.max(0,single-extraNonheader);
+      const newLineOwners=Math.max(0,newOwners-unresolved-(empty-emptyWitnesses));
+      const sparePairs=hiddenPairs-newLineOwners;
+      // Reserve second lines for other new ambiguous-only owners *before*
+      // claiming that one owner can supply a triple. Two Tenders limited to
+      // two lines apiece can share conflicts in pairs, not five single rows.
+      const ambiguousOwners=Math.max(0,newLineOwners-(hidden-ambiguous));
+      const secondLines=Math.max(0,ambiguousOwners-spareWitnesses);
+      if(secondLines>sparePairs)return false;
+      return lines<=Math.max(secondLines?2:1,mostVisible)+(sparePairs-secondLines);
+    });
+    if(!possible)return;
+    // Each remaining ambiguous group without its own second numbered row
+    // needs another item group or an empty row on the SAME owner. At best two
+    // such groups share one non-new-Tender slot. This excludes, e.g., two
+    // single-row lines on two otherwise distinct Tenders being "ambiguous".
+    if(Math.ceil(Math.max(0,ambiguous-extraNonheader)/2)>hidden+empty+unresolved-newOwners)return;
+  }
+  const coverage="Assessed: "+assessed+" of "+groups+" numbered line/file groups. Ambiguous: "+ambiguous+
+    ". Unassessed: "+unassessed+". Each group is one tender, numbered line and source file; release aliases count once.";
+  if(report.status==="unavailable"){
+    select.sourceIndexUnavailable=true;status.textContent="Comparison unavailable: no line/file group could be assessed. "+coverage;return;
+  }
+  status.textContent=(flaggedPairs?flaggedFiles+" flagged line/file groups across "+flaggedPairs+" numbered lines and "+flaggedTenders+" distinct tenders. ":
+    "No item budget above the notice ABC among the assessed groups. ")+coverage+" Absence of a lead is not clearance.";
+  const routes=Array.from(byPair,([value,lead])=>({caseId:lead.case_id,value,qualifier:lead.line_item_number}));
+  select.sourceIndexRoutes=routes;if(!routes.length)return;
+  const seal=JSON.stringify(report);picker.hidden=false;option(select,"Choose a tender and numbered line","");
+  for(const r of routes)option(select,"Tender "+r.caseId.split(":")[2]+" | Line "+r.qualifier,r.value);
+  function draw(target,lead,button){
+    const cap=node("p","","source-comparison-id");cap.append(node("span","Tender "+lead.case_id.split(":")[2]+" | Line "+lead.line_item_number+" | Case ID: "+lead.case_id));
+    target.append(node("h3",title),cap);
+    if(button)target.append(node("p","Snapshot: "+(snapshot||"unavailable"),"source-comparison-id"),button);
+    target.append(node("p","On each cited row, the recorded Item Budget for this line is greater than the notice-level Approved Budget of the Contract (ABC). The two amounts come from the same row. No sibling budgets are summed and no unit price is calculated."));
+    const list=node("ol","","evidence-list tender-line-notice-budget-rows");
+    for(const row of lead.observations){
+      const item=node("li");
+      item.append(node("p","Edition "+row.source_release+" | Logical CSV row "+row.source_record_number,"small"),
+        node("p","Item Budget: "+exactPesos(row.item_budget_centavos)+" | Notice ABC: "+exactPesos(row.approved_budget_centavos),"source-amount-conflict-values"));
+      for(const [i,k] of raw.entries()){
+        const val=node("strong");val.textContent=row[k];item.append(node("p",captions[i]+" (raw cell)"),val);
+      }
+      item.append(node("p","Source SHA-256: "+row.source_sha256,"small"),
+        node("p",row.observed_at===null?"Import time not recorded.":"Imported: "+row.observed_at,"small"));
+      list.append(item);
+    }
+    target.append(list,node("p","Match the tender reference and numbered line to the exact original file, full digest and logical CSV row. Check the issued notice, item schedule, specifications, budget breakdown and dated addenda for the same scope. If an attachment is missing, record that gap."),
+      node("p","The line number is not a lot identifier. Each comparison is a historical source observation. An alias of the same file is not independent evidence; later editions and import times do not decide which budget governed. These cells do not establish a unit price, award price, approval, purchase, payment, overpayment, noncompliance, fraud or corruption."));
+  }
+  let generation=0;
+  select.onchange=()=>{
+    const epoch=++generation,change=select.onchange;
+    id("evidence").printIntent=null;detail.replaceChildren();
+    const key=select.value,lead=byPair.get(key),route=routes.find(r=>r.value===key);
+    if(!lead||!route)return;
+    const current=()=>generation===epoch && select.onchange===change && privateView() && !panel.hidden && !picker.hidden &&
+      data.snapshot_id===snapshot && data[fieldKey]===report && select.sourceIndexRoutes===routes && select.value===key &&
+      routes.includes(route) && route.caseId===lead.case_id && route.qualifier===lead.line_item_number && route.value===key &&
+      JSON.stringify(report)===seal;
+    if(!current())return;
+    const button=node("button","Print / Save source comparison","minor");button.type="button";button.id=prefix+"Print";
+    button.onclick=()=>requestSourceComparison(button,panel,current,title,target=>draw(target,lead));
+    draw(detail,lead,button);
+  };
+  panel.resetSourceLocators=()=>{if(select.value && select.sourceIndexRoutes===routes)select.onchange();};
+}
+/* ---------- END SOURCE-ONLY TENDER LINE-ITEM NOTICE BUDGET AUDIT ---------- */
 /* ---------- END SOURCE-ONLY TENDER LINE-ITEM QUANTITY AUDIT ---------- */
 
 /* ---------- SOURCE-ONLY AWARD PUBLICATION CHRONOLOGY AUDIT ---------- */
@@ -8788,6 +8991,7 @@ function renderSourceAuditIndex() {
     ["tenderClosingDateAudit","tender_closing_date_audit","Closing-date difference","tender"],
     ["tenderLineItemQuantityAudit","tender_line_item_quantity_audit","Different recorded line-item quantities","tender"],
     ["tenderLineItemBudgetAudit","tender_line_item_budget_audit","Different recorded line-item budgets","tender"],
+    ["tenderLineItemNoticeBudgetAudit","tender_line_item_notice_budget_audit","Recorded item budget above notice ABC","tender"],
     ["tenderProcurementModeAudit","tender_procurement_mode_audit","Recorded procurement-mode labels differ","tender"],
     ["awardContractPeriodAudit","award_contract_period_audit","Reversed contract period","award"],
     ["awardPublicationChronologyAudit","award_publication_chronology_audit","Recorded Award publication before Award Date","award"],
@@ -8816,7 +9020,7 @@ function renderSourceAuditIndex() {
       if (!parts || (kind !== "either" && kind !== parts[1]) || seen.has(route.value) || !options.has(route.value)) return false;
       seen.add(route.value);
       const q = route.qualifier;
-      if (name === "tenderLineItemQuantityAudit" || name === "tenderLineItemBudgetAudit")
+      if (name === "tenderLineItemQuantityAudit" || name === "tenderLineItemBudgetAudit" || name === "tenderLineItemNoticeBudgetAudit")
         return typeof q === "string" && /^[1-9][0-9]*(?![\s\S])/.test(q) && route.value === route.caseId + "|" + q;
       if (name === "tenderClockAudit") {
         if (typeof q !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$(?![\s\S])/.test(q) || q.startsWith("0000")) return false;
@@ -8833,7 +9037,7 @@ function renderSourceAuditIndex() {
     for (const route of routes) {
       if (!cases.has(route.caseId)) cases.set(route.caseId, []);
       const q = route.qualifier === "contract_amount_php" ? "award contract amount" :
-        route.qualifier === "approved_budget_php" ? "tender approved budget" : (name === "tenderLineItemQuantityAudit" || name === "tenderLineItemBudgetAudit") ? "Line "+route.qualifier : route.qualifier;
+        route.qualifier === "approved_budget_php" ? "tender approved budget" : (name === "tenderLineItemQuantityAudit" || name === "tenderLineItemBudgetAudit" || name === "tenderLineItemNoticeBudgetAudit") ? "Line "+route.qualifier : route.qualifier;
       cases.get(route.caseId).push({name, key, report:data[key], label:label + (q ? " · " + q : ""), route, value:route.value, qualifier:route.qualifier, source, routes, change:source.onchange});
       leads++;
     }
@@ -8992,6 +9196,7 @@ renderTenderClosingDateAudit();
 renderAwardContractPeriodAudit();
 renderTenderLineItemQuantityAudit();
 renderTenderLineItemBudgetAudit();
+renderTenderLineItemNoticeBudgetAudit();
 renderTenderProcurementModeAudit();
 renderAwardPublicationChronologyAudit();
 renderAwardNtpChronologyAudit();

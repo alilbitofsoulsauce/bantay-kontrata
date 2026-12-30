@@ -419,8 +419,13 @@ def _audit_reports(
     bid_reference: bool = False, award_status: bool = False, amount_conflicts: bool = False,
     awardee_name_conflicts: bool = False, ntp_chronology: bool = False, procurement_modes: bool = False,
     publication_chronology: bool = False, line_item_quantities: bool = False, line_item_budgets: bool = False,
+    line_item_notice_budgets: bool = False,
 ) -> dict[str, Any]:
     """Compute only the requested reports, from validated evidence on this stage."""
+    if line_item_notice_budgets:
+        import unicodedata
+        if unicodedata.unidata_version != "15.0.0":
+            raise ValueError("Tender item-versus-notice budget publication requires Unicode 15.0.0 (pinned Python 3.12).")
     if line_item_budgets:
         import unicodedata
         if unicodedata.unidata_version != "15.0.0":
@@ -467,6 +472,9 @@ def _audit_reports(
         if line_item_budgets:
             from tools.audit_tender_line_item_budgets import report as line_budget_report
             reports["tender_line_item_budget_audit"] = line_budget_report(data_dir)
+        if line_item_notice_budgets:
+            from tools.audit_tender_line_item_notice_budgets import report as item_notice_budget_report
+            reports["tender_line_item_notice_budget_audit"] = item_notice_budget_report(data_dir)
         if ntp_chronology:
             from tools.audit_award_ntp_chronology import report as ntp_report
             reports["award_ntp_chronology_audit"] = ntp_report(data_dir)
@@ -506,6 +514,7 @@ def _analyze_dashboard_copy(
                              procurement_modes="tender_procurement_mode_audit" in expected_reports,
                              line_item_quantities="tender_line_item_quantity_audit" in expected_reports,
                              line_item_budgets="tender_line_item_budget_audit" in expected_reports,
+                             line_item_notice_budgets="tender_line_item_notice_budget_audit" in expected_reports,
                              ntp_chronology="award_ntp_chronology_audit" in expected_reports,
                              publication_chronology="award_publication_chronology_audit" in expected_reports,
                              notice_order="tender_notice_order_audit" in expected_reports,
@@ -528,6 +537,7 @@ def _publish_audited_dashboard(
     award_status: bool = False, amount_conflicts: bool = False,
     awardee_name_conflicts: bool = False, ntp_chronology: bool = False, procurement_modes: bool = False,
     publication_chronology: bool = False, line_item_quantities: bool = False, line_item_budgets: bool = False,
+    line_item_notice_budgets: bool = False,
 ) -> tuple[dict[str, Any], Path]:
     # Retain the readers' path guards before copying files for fit and publication.
     expected_reports = _audit_reports(data_dir, clocks=clocks, dates=dates, periods=periods,
@@ -535,6 +545,7 @@ def _publish_audited_dashboard(
                                       procurement_modes=procurement_modes,
                                       line_item_quantities=line_item_quantities,
                                       line_item_budgets=line_item_budgets,
+                                      line_item_notice_budgets=line_item_notice_budgets,
                                       awardee_name_conflicts=awardee_name_conflicts, ntp_chronology=ntp_chronology,
                                       publication_chronology=publication_chronology,
                                       award_chronology=award_chronology, award_budget=award_budget,
@@ -557,6 +568,7 @@ def publish_release(
     include_tender_procurement_mode_audit: bool = False,
     include_tender_line_item_quantity_audit: bool = False,
     include_tender_line_item_budget_audit: bool = False,
+    include_tender_line_item_notice_budget_audit: bool = False,
     include_awardee_name_conflict_audit: bool = False, include_award_ntp_chronology_audit: bool = False,
     include_award_publication_chronology_audit: bool = False,
 ) -> tuple[str, Path]:
@@ -570,6 +582,7 @@ def publish_release(
                                       procurement_modes=include_tender_procurement_mode_audit,
                                       line_item_quantities=include_tender_line_item_quantity_audit,
                                       line_item_budgets=include_tender_line_item_budget_audit,
+                                      line_item_notice_budgets=include_tender_line_item_notice_budget_audit,
                                       ntp_chronology=include_award_ntp_chronology_audit,
                                       publication_chronology=include_award_publication_chronology_audit,
                                       notice_order=include_tender_notice_order_audit,
@@ -623,6 +636,8 @@ def main() -> None:
                         help="Embed recorded requested quantities for matching tender lines; keep the output private")
     parser.add_argument("--include-tender-line-item-budget-audit", action="store_true",
                         help="Embed recorded item budgets for matching tender lines; keep the output private")
+    parser.add_argument("--include-tender-line-item-notice-budget-audit", action="store_true",
+                        help="Embed comparisons of item budget and notice-level ABC from the same tender row; keep private")
     parser.add_argument("--include-award-ntp-chronology-audit", action="store_true",
                         help="Embed private same-row Award Date and Notice to Proceed Date comparisons")
     parser.add_argument("--include-award-publication-chronology-audit", action="store_true",
@@ -653,6 +668,7 @@ def main() -> None:
                or args.include_award_publication_chronology_audit
                or args.include_tender_line_item_quantity_audit
                or args.include_tender_line_item_budget_audit
+               or args.include_tender_line_item_notice_budget_audit
                or args.include_tender_procurement_mode_audit)
     if audited:
         if args.activate_existing:
@@ -679,6 +695,8 @@ def main() -> None:
             include_tender_procurement_mode_audit=args.include_tender_procurement_mode_audit,
             include_tender_line_item_quantity_audit=args.include_tender_line_item_quantity_audit,
             **({"include_tender_line_item_budget_audit": True} if args.include_tender_line_item_budget_audit else {}),
+            **({"include_tender_line_item_notice_budget_audit": True}
+               if args.include_tender_line_item_notice_budget_audit else {}),
             include_award_ntp_chronology_audit=args.include_award_ntp_chronology_audit,
             include_award_publication_chronology_audit=args.include_award_publication_chronology_audit,
             include_tender_notice_order_audit=args.include_tender_notice_order_audit,
@@ -704,6 +722,7 @@ def main() -> None:
             **({"procurement_modes": True} if args.include_tender_procurement_mode_audit else {}),
             **({"line_item_quantities": True} if args.include_tender_line_item_quantity_audit else {}),
             **({"line_item_budgets": True} if args.include_tender_line_item_budget_audit else {}),
+            **({"line_item_notice_budgets": True} if args.include_tender_line_item_notice_budget_audit else {}),
             **({"ntp_chronology": True} if args.include_award_ntp_chronology_audit else {}),
             **({"publication_chronology": True} if args.include_award_publication_chronology_audit else {}),
         )
