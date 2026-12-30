@@ -6883,21 +6883,52 @@ function renderTenderLineItemNoticeBudgetAudit() {
   select.sourceIndexRoutes=routes;if(!routes.length)return;
   const seal=JSON.stringify(report);picker.hidden=false;option(select,"Choose a tender and numbered line","");
   for(const r of routes)option(select,"Tender "+r.caseId.split(":")[2]+" | Line "+r.qualifier,r.value);
-  function draw(target,lead,button){
-    const cap=node("p","","source-comparison-id");cap.append(node("span","Tender "+lead.case_id.split(":")[2]+" | Line "+lead.line_item_number+" | Case ID: "+lead.case_id));
-    target.append(node("h3",title),cap);
-    if(button)target.append(node("p","Snapshot: "+(snapshot||"unavailable"),"source-comparison-id"),button);
+  function draw(target,lead,button,selectionCurrent){
+    const bid=lead.case_id.split(":")[2], numbered=lead.line_item_number;
+    const caseText="Tender "+bid+" | Line "+numbered+" | Case ID: "+lead.case_id;
+    // The source index may append a return link after the exact identity span.
+    const cap=node("p","","source-comparison-id"), caseLabel=node("span",caseText);
+    cap.append(caseLabel);target.append(node("h3",title),cap);
+    const snapshotText="Snapshot: "+(snapshot||"unavailable");
+    const snapshotLine=button?node("p",snapshotText,"source-comparison-id"):null;
+    if(button)target.append(snapshotLine,button);
     target.append(node("p","On each cited row, the recorded Item Budget for this line is greater than the notice-level Approved Budget of the Contract (ABC). The two amounts come from the same row. No sibling budgets are summed and no unit price is calculated."));
+    if(button)target.append(node("p","Save a locator for the row you want to verify against the matching original CSV and staged evidence. The tender line number identifies the item; the logical CSV row identifies its source record."));
     const list=node("ol","","evidence-list tender-line-notice-budget-rows");
-    for(const row of lead.observations){
-      const item=node("li");
-      item.append(node("p","Edition "+row.source_release+" | Logical CSV row "+row.source_record_number,"small"),
-        node("p","Item Budget: "+exactPesos(row.item_budget_centavos)+" | Notice ABC: "+exactPesos(row.approved_budget_centavos),"source-amount-conflict-values"));
-      for(const [i,k] of raw.entries()){
-        const val=node("strong");val.textContent=row[k];item.append(node("p",captions[i]+" (raw cell)"),val);
+    for(const [index,row] of lead.observations.entries()){
+      const item=node("li"), lines=[];
+      function line(tag,value,css=""){
+        const el=node(tag,"",css);el.textContent=value;item.append(el);lines.push([el,value]);
       }
-      item.append(node("p","Source SHA-256: "+row.source_sha256,"small"),
-        node("p",row.observed_at===null?"Import time not recorded.":"Imported: "+row.observed_at,"small"));
+      line("p","Edition "+row.source_release+" | Logical CSV row "+row.source_record_number,"small");
+      line("p","Item Budget: "+exactPesos(row.item_budget_centavos)+" | Notice ABC: "+exactPesos(row.approved_budget_centavos),"source-amount-conflict-values");
+      raw.forEach((k,i)=>{line("p",captions[i]+" (raw cell)");line("strong",row[k]);});
+      line("p","Source SHA-256: "+row.source_sha256,"small");
+      line("p",row.observed_at===null?"Import time not recorded.":"Imported: "+row.observed_at,"small");
+      if(button){
+        const locator={schema_version:1,source_system:"philgeps_quarterly",audit:fieldKey,
+          case_id:lead.case_id,selection_key:lead.case_id+"|"+numbered,line_item_number:numbered,
+          source_release:row.source_release,source_sha256:row.source_sha256,source_record_number:row.source_record_number,
+          fields:[...fields]};
+        if(typeof snapshot==="string" && /^[0-9a-f]{64}(?![\s\S])/.test(snapshot))locator.dashboard_snapshot_id=snapshot;
+        const context="Tender "+bid+" line "+numbered+", edition "+row.source_release+
+          ", logical row "+row.source_record_number+", file "+row.source_sha256+", Item Budget above notice ABC";
+        const filename="bantay-tender-line-notice-budget-"+row.source_release+"-"+row.source_sha256+
+          (row.source_record_number.length<=32?"-row-"+row.source_record_number:"")+".json";
+        // Bind interpretation as well as identity: either displayed monetary role,
+        // any literal cell, or any citation text changing invalidates this control.
+        const current=save=>save.isConnected && !save.hidden && save.parentElement===item &&
+          item.children[lines.length]===save && !item.hidden && item.parentElement===list &&
+          list.children[index]===item && !list.hidden && list.parentElement===detail && !detail.hidden &&
+          detail.parentElement===panel && picker.parentElement===panel && select.parentElement===picker && !select.hidden &&
+          cap.parentElement===detail && !cap.hidden && cap.children[0]===caseLabel && !caseLabel.hidden &&
+          caseLabel.textContent===caseText && snapshotLine.parentElement===detail && !snapshotLine.hidden &&
+          snapshotLine.textContent===snapshotText && lines.every(([el,v],i)=>item.children[i]===el && !el.hidden && el.textContent===v) &&
+          !id("evidence").hidden && id("evidence").contains(panel) && panel.open && selectionCurrent() &&
+          report.leads.includes(lead) && lead.observations[index]===row;
+        addLocalSourceLocatorControl(item,locator,"Save source locator for "+context,filename,current,
+          "Locator JSON (read-only) for "+context,true);
+      }
       list.append(item);
     }
     target.append(list,node("p","Match the tender reference and numbered line to the exact original file, full digest and logical CSV row. Check the issued notice, item schedule, specifications, budget breakdown and dated addenda for the same scope. If an attachment is missing, record that gap."),
@@ -6916,7 +6947,7 @@ function renderTenderLineItemNoticeBudgetAudit() {
     if(!current())return;
     const button=node("button","Print / Save source comparison","minor");button.type="button";button.id=prefix+"Print";
     button.onclick=()=>requestSourceComparison(button,panel,current,title,target=>draw(target,lead));
-    draw(detail,lead,button);
+    draw(detail,lead,button,current);
   };
   panel.resetSourceLocators=()=>{if(select.value && select.sourceIndexRoutes===routes)select.onchange();};
 }

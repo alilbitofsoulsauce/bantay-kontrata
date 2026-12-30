@@ -42,9 +42,11 @@ const labels={bid_reference:/bid reference/i,line_item_number:/line item (?:no|n
 function verify(node,l,paper=false){
  const s=text(node);assert(s.includes(l.case_id)&&!s.includes(a)&&!s.includes("PRIVATE_AWARD_MARKER"));
  assert.match(s,/unit price|unit rate/i);assert.match(s,/amendment|addend|supplement/i);assert.match(s,/payment/i);
- assert(!all(node).some(e=>e.classList.contains("source-locator-save")||e.tag==="textarea"||
+ assert(!all(node).some(e=>(paper&&(e.classList.contains("source-locator-save")||e.tag==="textarea"))||
   (e.tag==="a"&&(e.getAttribute("download")!=null||/^https?:/i.test(e.href||e.getAttribute("href")||"")))),
-  "no locator, private worksheet or invented document link");
+  "no invented document link or locator in print");
+ assert.equal(all(node).filter(e=>e.classList.contains("source-locator-save")).length,
+   paper?0:l.observations.length,"one locator per exact historical source row, none on print");
  if(paper)assert(!btn(node).length&&!/Back to source audit case/.test(s));
  const rows=all(node).filter(e=>e.tag==="li");assert.equal(rows.length,l.observations.length);
  for(const o of l.observations){
