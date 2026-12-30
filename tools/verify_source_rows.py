@@ -5,7 +5,7 @@ its supplied original, even when a file, locator or digest is repeated. This
 is not an atomic stage snapshot or a receipt of authenticity. A mode-label
 match does not establish a change in procurement method, and a publication-date
 match does not establish actual publication time; a line-item quantity match
-does not establish lot identity or a quantity ordered or delivered. An item-budget match does not establish a unit price, actual payment or budget transfer.
+does not establish lot identity or a quantity ordered or delivered. An item-budget or same-row notice ABC match does not establish a unit price, governing budget, actual payment or budget transfer.
 """
 import sys
 
@@ -64,7 +64,7 @@ def main(argv=None):
                         help="Local staging root, specified exactly once")
     parser.add_argument("--pair", required=True, action="append", nargs=2,
                         metavar=("LOCATOR_FILE", "ORIGINAL_FILE"),
-                        help="Local v1 award/bid reference, amount-conflict, awardee-name, award/NTP chronology, Tender procurement-mode, Award publication chronology or Tender line-item quantity/budget "
+                        help="Local v1 award/bid reference, amount-conflict, awardee-name, award/NTP chronology, Tender procurement-mode, Award publication chronology or Tender line-item quantity/budget or same-row item budget versus notice ABC "
                              "locator JSON and its original CSV/TSV; repeat up to 16 times")
     args = parser.parse_args(argv)
     if (len(args.stage_dir) != 1 or not args.stage_dir[0] or

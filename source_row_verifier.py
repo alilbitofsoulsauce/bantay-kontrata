@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 import unicodedata
 
 from award_bid_reference_audit import audit_award_bid_references
+from award_contract_period_audit import _award
 from award_ntp_chronology_audit import audit_award_ntp_chronology
 from award_publication_chronology_audit import audit_award_publication_chronology
 from awardee_name_conflict_audit import audit_awardee_name_conflicts
@@ -23,6 +24,7 @@ from source_amount_conflict_audit import audit_source_amount_conflicts
 from source_observations import parse_evidence_object
 from tender_closing_clock_audit import _manifest
 from tender_line_item_budget_audit import audit_tender_line_item_budgets
+from tender_line_item_notice_budget_audit import audit_tender_line_item_notice_budgets
 from tender_line_item_quantity_audit import audit_tender_line_item_quantities
 from tender_procurement_mode_audit import audit_tender_procurement_modes
 from tools.audit_award_ntp_chronology import _rows as _ntp_observations
@@ -42,7 +44,12 @@ _QUANTITY_AUDIT = "tender_line_item_quantity_audit"
 _QUANTITY_FIELDS = ["bid_reference", "line_item_number", "notice_title", "classification",
                     "solicitation_number", "item_name", "unit_of_measure", "quantity"]
 _BUDGET_AUDIT = "tender_line_item_budget_audit"
-_LINE_FIELDS = {_QUANTITY_AUDIT: _QUANTITY_FIELDS, _BUDGET_AUDIT: [*_QUANTITY_FIELDS, "item_budget_php"]}
+_NOTICE_BUDGET_AUDIT = "tender_line_item_notice_budget_audit"
+_LINE_FIELDS = {
+    _QUANTITY_AUDIT: _QUANTITY_FIELDS,
+    _BUDGET_AUDIT: [*_QUANTITY_FIELDS, "item_budget_php"],
+    _NOTICE_BUDGET_AUDIT: [*_QUANTITY_FIELDS, "item_budget_php", "approved_budget_php"],
+}
 _ROW_AUDITS = {
     "award_ntp_chronology_audit": ("award", _NTP_FIELDS),
     "award_publication_chronology_audit": ("award", _PUBLICATION_FIELDS),
@@ -199,7 +206,23 @@ def _headers_unambiguous(path, metadata, *, fully_mapped=False):
     return True
 
 
-def _replay(original, edition, loc, expected):
+def _capture_notice_budget_scope(events, loc, scope):
+    """Retain the cited Tender's rows while the existing audit validates the stage.
+
+    Observe after yielding: the audit must have validated the decoded schema,
+    case IDs, release/digest and anchors before these cells can enter the scope.
+    Aliases are checked for identical row inventories by that same audit.
+    """
+    for event in events:
+        yield event
+        if (event["source_release"] == loc["source_release"] and
+                event["source_sha256"] == loc["source_sha256"] and
+                event["value_origin"] == "decoded_source_cells" and
+                event["case_ids"].get("tender") == loc["case_id"]):
+            scope[event["source_record_number"]] = event["values"]
+
+
+def _replay(original, edition, loc, expected, *, staged_scope=None):
     size = edition.get("source_bytes")
     if type(size) is not int or size <= 0:
         raise ValueError("Invalid source byte count.")
@@ -245,6 +268,19 @@ def _replay(original, edition, loc, expected):
     if not unambiguous:
         # Matching decoded values alone cannot settle ambiguous or unaccounted-for headings.
         return _response("unavailable")
+    if loc["audit"] == _NOTICE_BUDGET_AUDIT:
+        # A byte-identical selected line alone cannot prove that a sibling
+        # (even a row with no item) didn't veto the recorded notice ABC or
+        # conceal conflicting line context. Check the full same-Tender scope
+        # against the independently decoded original, including missing or
+        # relocated anchors. No sibling or unrelated row is returned.
+        bid = loc["case_id"].removeprefix("philgeps:tender:")
+        source_scope = {
+            row["source_record_number"]: {k: row[k] for k in COLUMNS.values()}
+            for row in frame.loc[frame["bid_reference"].map(_award).eq(bid)].to_dict("records")
+        }
+        if not source_scope or source_scope != staged_scope:
+            return _response("mismatch")
     selected = frame.loc[frame["source_record_number"] == loc["source_record_number"]]
     if len(selected) != 1:
         return _response("mismatch")
@@ -308,12 +344,20 @@ def verify_source_row(stage_dir, source_file, locator):
         if type(manifest["evidence_schema_version"]) is not int or manifest["evidence_schema_version"] != 1:
             raise ValueError("Unsupported evidence schema.")
         stream = inputs.enter_context(_file(archive, _MAX_ARCHIVE))
+        staged_scope = None
         if line_audit:
-            # Same Tender and numbered line need not qualify for both audits. Rebuild the
-            # selected audit's whole-stage membership before comparing any original cells.
-            produce = (audit_tender_line_item_budgets if loc["audit"] == _BUDGET_AUDIT
-                       else audit_tender_line_item_quantities)
-            report = produce(_ntp_observations(stream), files)
+            # Rebuild this audit's membership before opening the supplied original.
+            # A same-file item/ABC comparison need not qualify for a cross-file comparison.
+            produce = {
+                _QUANTITY_AUDIT: audit_tender_line_item_quantities,
+                _BUDGET_AUDIT: audit_tender_line_item_budgets,
+                _NOTICE_BUDGET_AUDIT: audit_tender_line_item_notice_budgets,
+            }[loc["audit"]]
+            events = _ntp_observations(stream)
+            if loc["audit"] == _NOTICE_BUDGET_AUDIT:
+                staged_scope = {}
+                events = _capture_notice_budget_scope(events, loc, staged_scope)
+            report = produce(events, files)
         elif mode:
             # Regenerate membership from literal cells in the current staged evidence set.
             report = audit_tender_procurement_modes(_ntp_observations(stream), files)
@@ -347,4 +391,6 @@ def verify_source_row(stage_dir, source_file, locator):
             original_stream = inputs.enter_context(_file(original, _MAX_SOURCE))
         except FileNotFoundError:
             return _response("unavailable")
+        if loc["audit"] == _NOTICE_BUDGET_AUDIT:
+            return _replay(original_stream, edition, loc, expected, staged_scope=staged_scope)
         return _replay(original_stream, edition, loc, expected)

@@ -2,7 +2,7 @@
 
 A match reproduces selected decoded cells, not source authenticity, current status,
 an amendment, supplier identity, the intended amount, a signed or received notice to proceed,
-a change in procurement method, actual Award publication time, a quantity ordered or delivered, an actual item price or a budget transfer,
+a change in procurement method, actual Award publication time, a quantity ordered or delivered, an actual item price, a governing notice budget or a budget transfer,
 or a finding of wrongdoing.
 """
 import sys
@@ -32,7 +32,7 @@ def main(argv=None):
     parser.add_argument("--source-file", required=True, action="append", metavar="FILE",
                         help="Explicit local original quarterly CSV/TSV file (not a URL)")
     parser.add_argument("--locator-file", required=True, action="append", metavar="FILE",
-                        help="Local v1 award/bid reference, amount-conflict, awardee-name, award/NTP chronology, Tender procurement-mode, Award publication chronology or Tender line-item quantity/budget "
+                        help="Local v1 award/bid reference, amount-conflict, awardee-name, award/NTP chronology, Tender procurement-mode, Award publication chronology or Tender line-item quantity/budget or same-row item budget versus notice ABC "
                              "locator (UTF-8 JSON, at most 16 KiB)")
     args = parser.parse_args(argv)
     if any(len(values) != 1 or not values[0] for values in vars(args).values()):
