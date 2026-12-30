@@ -561,6 +561,24 @@ Choose **Print / Save source comparison** inside the panel. Before saving, check
 - **Cost and approved budget:** The cost filter includes a contract only when its recorded cost is strictly more than 100.05% of its recorded approved budget for the contract (ABC). At a ₱10,000.00 ABC, ₱10,005.00 does not qualify; ₱10,005.01 does. This is a screening cutoff, not a legal limit. No flag is not evidence of compliance. Compare the signed contract, approved budget and any approved variations for the same work. To establish what was paid, check payment records; the recorded contract cost is not a payment total.
 - **Completion dates:** The variance is recorded actual completion minus recorded target completion. For example, May 15 minus May 10 is **+5 days**. If a dated approval moved the deadline to May 20, that same +5 does not establish late performance. Check the applicable completion date, approved extensions and completion certificate for the exact contract.
 
+**Find recorded DPWH actual end dates before recorded starts in an explicitly supplied file.** This read-only diagnostic accepts a local DPWH CSV or GZip-compressed CSV, not a URL, and does not fetch any records. Supply the exact file you intend to inspect:
+
+~~~powershell
+& $py -B tools/audit_dpwh_completion_chronology.py --original $originalDpwhFile
+~~~
+
+Optionally supply the expected lowercase full SHA-256 as the exact byte-identity check:
+
+~~~powershell
+& $py -B tools/audit_dpwh_completion_chronology.py --original $originalDpwhFile --expected-sha256 $originalSha256
+~~~
+
+This report is **supplied-file only**, not a sealed edition, official source-authenticity receipt, or assertion that the record belongs in the Tagum dashboard. The normal sealed release contains the curated, sorted projection and provenance, not necessarily the original countrywide mirror CSV/GZip. A digest of the actual supplied file bytes (compressed bytes for GZip) is different from a digest of decompressed or normalized text. The optional expected digest checks equality only; it does not verify the origin. A logical CSV record number counts the header as record 1 and a quoted multiline record as one record; it is not a row number in the curated projection or a physical text-line number.
+
+The diagnostic compares exact, usable contract identities, an explicit recorded Completed status, and strict valid recorded start and actual end dates from the same unique raw row. A synthetic record SYN-REV at logical record 2 is labeled Completed, start 2026-06-10, actual end 2026-06-09. This is a recorded chronology discrepancy, not a conclusion about actual completion. Equality or a later date is not this lead; missing, invalid, incomplete, ongoing or conflicting evidence must not become assessed-zero. Unclear header layout, duplicate contract identities and ambiguous component/row scope withhold affected comparisons; do not combine two rows or infer dates from a different file. A planned target date, model input, imputed duration or delay status never substitutes for the recorded actual end or recorded start.
+
+Check the exact supplied file digest, logical record and literal source cells, then the applicable signed notice to proceed or start record, completion or acceptance evidence and dated corrections for the same contract and scope. A mirror row and its digest do not authenticate a document, establish false completion, contractual lateness, breach, payment, noncompliance or corruption. This diagnostic does not change scores, rankings, the review store, or live records and is not embedded in the dashboard.
+
 **Optional DPWH edition check.** Set `$olderEdition` and `$newerEdition` to two exact installed edition directories, not release roots or active pointers. Set `$contractId` to the exact DPWH contract ID.
 
 ```powershell
