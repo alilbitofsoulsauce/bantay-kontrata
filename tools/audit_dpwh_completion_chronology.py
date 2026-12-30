@@ -1,8 +1,9 @@
 """Inspect recorded DPWH completion dates in one explicitly supplied local CSV or CSV.GZ.
 
-A matching original-byte digest is not evidence of authenticity or membership
-in a sealed release or the Tagum cohort. No release, dashboard or active pointer
-is selected automatically, and nothing is fetched.
+Without an explicit release pair, a matching original-byte digest does not
+establish membership in a release. In release mode, bind the original to the
+verified selected release's curated DPWH projection. Neither mode establishes
+authenticity. No active release is selected automatically; nothing is fetched.
 """
 import argparse
 import json
@@ -42,17 +43,34 @@ def main(argv=None):
     parser.add_argument("--expected-sha256", action="append", metavar="HEX",
                         help="Optional exact lowercase SHA-256 of the supplied bytes (compressed "
                              "bytes for gzip). A match does not establish release membership.")
+    parser.add_argument("--release-root", action="append", metavar="DIR",
+                        help="Local installed release root, paired with --release-id.")
+    parser.add_argument("--release-id", action="append", metavar="HEX",
+                        help="Exact lowercase release ID, paired with --release-root (never active pointer).")
     args = parser.parse_args(argv)
-    if len(args.original) != 1 or (args.expected_sha256 is not None and len(args.expected_sha256) != 1):
+    if (len(args.original) != 1
+            or any(values is not None and len(values) != 1
+                   for values in (args.expected_sha256, args.release_root, args.release_id))):
         parser.error("Supply each argument once.")
-    from dpwh_completion_chronology_audit import audit_dpwh_completion_chronology
+    if (args.release_root is None) != (args.release_id is None):
+        parser.error("Supply the release arguments together.")
 
     try:
         # Preserve the raw path argument: normalizing it here can collapse UNC,
         # traversal or URL-like spellings before the engine's local-file checks.
-        report = audit_dpwh_completion_chronology(
-            _local_argument(args.original[0]), expected_sha256=args.expected_sha256[0] if args.expected_sha256 else None
-        )
+        original = _local_argument(args.original[0])
+        pin = args.expected_sha256[0] if args.expected_sha256 else None
+        if args.release_root is None:
+            from dpwh_completion_chronology_audit import audit_dpwh_completion_chronology
+
+            report = audit_dpwh_completion_chronology(original, expected_sha256=pin)
+        else:
+            from dpwh_release_completion_chronology_audit import audit_dpwh_release_completion_chronology
+
+            report = audit_dpwh_release_completion_chronology(
+                original, release_root=_local_argument(args.release_root[0]),
+                release_id=args.release_id[0], expected_sha256=pin,
+            )
         output = json.dumps(report, ensure_ascii=True, allow_nan=False, indent=2)
     except (ValueError, OSError, OverflowError):
         # Never emit paths, CSV text, partial leads, or an assessed-zero report.
