@@ -704,6 +704,19 @@ if ($LASTEXITCODE -ne 0) { throw 'Backup did not complete; do not use this outpu
 
 **Recovery.** Never overwrite the original store in place. Keep it closed and untouched. Copy the validated backup into a **new** private recovery directory and start one loopback instance with `--review-db` pointing to that working copy and the matching sealed release. Confirm the snapshot ID, representative saved entries and **Server Revision History**. If those checks fail, stop that instance; retain both the original and backup for investigation. Only change the normal startup path after the copy passes. Changing the active edition does not restore or delete SQLite notes.
 
+**Rehearse source-evidence recovery separately from reviewer notes.** A healthy restored review store and its matching viewing snapshot do not establish that the source evidence can be reproduced. Use throwaway fictional notes and a synthetic locator in a new private recovery location. Retain three additional items together: the saved metadata-only DPWH locator, its exact sealed **source** edition, and the original CSV/GZip container whose raw digest is cited. These may be separate from the sealed **viewing** edition used for server notes.
+
+1. Copy the exact prior viewing edition into a new private viewing release root and verify it. Activate only that viewing edition in the new root, not the source release merely because the locator names it. Use the validated SQLite backup working copy outside the release roots, one loopback instance, and confirm exact viewing release and snapshot, the expected saved entry and revision history as above. Use the recorded pre-backup states for comparison; a healthy server or newly initialized revision 0 is not proof of restoration. If new scoring code does not match an older sealed viewing edition, do not enable live scoring until compatible. A direct private chronology dashboard is a separate local derivative, not a sealed writable review session; do not pair its `--dashboard`/ `--data-dir` demo launch with `--review-db`.
+2. In a separate new private source root, copy the exact source edition under `editions/<sourceReleaseId>` and retain the byte-identical original. No source activation or active pointer is necessary. For an old locator, its source release ID and source snapshot identify the selected source, **not** the restored viewing snapshot.
+3. Run the availability check with the selected source release and explicit candidate, then the exact locator verifier:
+
+~~~powershell
+& $py -B tools/check_dpwh_original_availability.py --release-root $recoveredSourceRoot --release-id $sourceReleaseId --candidate $recoveredOriginal
+& $py -B tools/verify_dpwh_chronology_source_row.py --locator $savedLocator --original $recoveredOriginal --release-root $recoveredSourceRoot
+~~~
+
+Record two independent recovery outcomes: **review notes and revision history restored on the matching viewing snapshot** (or not verified); **exact selected source citation reproduced** (or unavailable/mismatch). A healthy restored review can coexist with unavailable source evidence, and exact source replay can succeed without restored notes. Rehearse a missing original, missing selected source edition, and a wrong locator on disposable copies; each must withhold cells, without changing restored reviews. Do not treat a byte match, a restored note, an unavailable source or a mismatch as a finding or clearance. Keep the source files, locators, backup and receipts private, and never overwrite the normal store or source edition during the drill.
+
 ## 4. Deploy only for an approved audience
 
 | Audience | Mode | What can be exposed |
