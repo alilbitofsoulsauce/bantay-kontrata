@@ -599,6 +599,21 @@ Open the generated dashboard locally and use the Infrastructure chronology evide
 
 This opt-in is direct-output only, not an installation or activation. It does not change model inputs, scores or ranked CSVs. Keep the entire generated directory private: the embedded report remains in the HTML file even if a presentation mode hides it. Do not share the private file, publish it, or treat a recorded date reversal as proof of actual completion, payment or wrongdoing. Refer back to the signed notice/start record, completion/acceptance record and dated corrections.
 
+**Replay only the selected DPWH chronology citation.** A reviewer can hand off a small metadata-only JSON locator instead of the full private dashboard or multi-case report. Until the download control is available, construct it from the exact selected source card. The locator has schema `bantay-dpwh-chronology-source-locator/v1` and exactly these keys:
+
+- `schema`, `dpwh_contract_id` (literal string, including any leading zero), `source_csv_row` (original logical record number, header is record 1).
+- `source_sha256` and `source_format` (`csv` or `gzip`), identifying the original container, not decompressed text.
+- `source_release_id`, `source_snapshot_id`, `source_provenance_sha256`, `source_projection_sha256` from the source card, **not** the private derivative viewer snapshot.
+- `fields`: ordered JSON array `["dpwh_contract_id","title","status","start_date","actual_end_date"]`.
+
+Do not put raw cells, private notes, filesystem paths or additional keys in the locator. Save the UTF-8 JSON (maximum 16 KiB). The receiving reviewer explicitly provides the original container and installed release root; nothing is downloaded or selected from the active pointer.
+
+~~~powershell
+& $py -B tools/verify_dpwh_chronology_source_row.py --locator $locatorFile --original $originalDpwhFile --release-root $releaseRoot
+~~~
+
+Exit 0 (`matched`) returns only that exact citation's five literal cells and the validated locator. The verifier repeats the full release-bound source check; it will not select an arbitrary row, accept a re-gzipped file with different bytes, or reuse a different edition with similar values. Exit 1 (`mismatch`, `unavailable`, or invalid input) returns no raw cells; exit 2 indicates invalid command arguments. Neither a negative verification result nor missing evidence is a negative finding. A match verifies reproduction of the recorded discrepancy against the selected sealed source, not authenticity or actual project dates, completion, payment, compliance or wrongdoing. Keep the locator, source, and receipt private.
+
 **Optional DPWH edition check.** Set `$olderEdition` and `$newerEdition` to two exact installed edition directories, not release roots or active pointers. Set `$contractId` to the exact DPWH contract ID.
 
 ```powershell
