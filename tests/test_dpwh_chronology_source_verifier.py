@@ -251,7 +251,7 @@ class DPWHChronologySourceVerifierTests(unittest.TestCase):
         invalid_provenance["dpwh"]["rows_written"] = True
         for label, rows, kwargs in (
             ("bad-meta", self.curated, {"provenance_override": invalid_provenance}),
-            ("duplicate-project", self.curated + [self.first], {}),
+            ("duplicate-project", self.curated + [self.first], {"dashboard_projects": self.curated}),
             ("malformed-project", self.curated,
              {"projection_bytes": csv_bytes(self.curated, fields=PROJECTION_FIELDS + ("actual_end_date",))}),
         ):

@@ -107,16 +107,35 @@ class DpwhEditionAmountAuditTests(unittest.TestCase):
         self.assertEqual(identical["leads"], [])
         self.assertEqual(identical["coverage"]["fields"][COST]["unknown"], n)
 
-    def test_id_coverage_is_case_sensitive_and_each_shared_duplicate_abstains(self):
+    def test_duplicate_seals_refuse_and_defensive_id_coverage_remains_case_sensitive(self):
         def row(i, amt):
             return edition.project(i, abc_php=1000, contract_cost_php=amt)
         left_rows = [row("SYN-U", 50), row("SYN-D1", 60), row("SYN-D1", 61), row("SYN-D2", 70),
                      row("SYN-CASE", 80), row("SYN-PREFIX", 90), row(None, 100), row(" ", 110)]
         right_rows = [row("SYN-D1", 65), row("SYN-D2", 75), row("SYN-D2", 75), row("SYN-U", 50),
                       row("syn-case", 81), row("SYN-PREFIX-1", 91), row(False, 111)]
-        left, _ = self.seal("left", left_rows)
-        right, _ = self.seal("right", right_rows)
-        report = self.compare(left, right)
+        left, left_id = self.seal("left", left_rows, historical_duplicate=True)
+        right, right_id = self.seal("right", right_rows, historical_duplicate=True)
+        valid, _ = self.seal("unique", [row("SYN-U", 50)])
+        for path, identity in ((left, left_id), (right, right_id)):
+            with self.assertRaisesRegex(ValueError, "DPWH contract IDs must be unique"):
+                verify_release(path, identity["release_id"])
+        with self.assertRaisesRegex(ValueError, "Could not verify the left release"):
+            self.compare(left, right)
+        with self.assertRaisesRegex(ValueError, "Could not verify the right release"):
+            self.compare(valid, right)
+
+        # A sealed duplicate packet now fails as a whole. Retain the previous
+        # stricter downstream inventory/amount-partition oracle separately:
+        # _index must still never arbitrarily choose a duplicate row if given
+        # an already decoded snapshot. Only the earlier verification is stubbed.
+        snapshots = {left: (left_id, left_rows), right: (right_id, right_rows)}
+        def decoded(directory, _side, *, exact_decimals=False):
+            self.assertTrue(exact_decimals)
+            identity, rows = snapshots[directory]
+            return identity, {"projects": rows}
+        with mock.patch("tools.audit_dpwh_edition_amounts._verified_snapshot", side_effect=decoded):
+            report = self.compare(left, right)
         self.assertEqual(report["leads"], [])
         self.assertEqual(report["coverage"], {
             "left": {"rows": 8, "invalid_id_rows": 2, "duplicate_ids": 1},
@@ -125,9 +144,15 @@ class DpwhEditionAmountAuditTests(unittest.TestCase):
             "fields": {BUDGET: {"same": 1, "changed": 0, "unknown": 0},
                        COST: {"same": 1, "changed": 0, "unknown": 0}},
         })
-        left_rev, _ = self.seal("left-reversed", left_rows[::-1])
-        right_rev, _ = self.seal("right-reversed", right_rows[::-1])
-        reordered = self.compare(left_rev, right_rev)
+        left_rev, left_rev_id = self.seal("left-reversed", left_rows[::-1], historical_duplicate=True)
+        right_rev, right_rev_id = self.seal("right-reversed", right_rows[::-1], historical_duplicate=True)
+        with self.assertRaisesRegex(ValueError, "Could not verify the left release"):
+            self.compare(left_rev, right_rev)
+        with self.assertRaisesRegex(ValueError, "Could not verify the right release"):
+            self.compare(valid, right_rev)
+        snapshots.update({left_rev: (left_rev_id, left_rows[::-1]), right_rev: (right_rev_id, right_rows[::-1])})
+        with mock.patch("tools.audit_dpwh_edition_amounts._verified_snapshot", side_effect=decoded):
+            reordered = self.compare(left_rev, right_rev)
         self.assertEqual(report["coverage"], reordered["coverage"])
         self.assertEqual(report["leads"], reordered["leads"])
 

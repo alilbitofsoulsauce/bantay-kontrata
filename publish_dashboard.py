@@ -18,7 +18,7 @@ from evidence_cases import load_evidence_cases
 from integration import OFFICIAL_EVIDENCE, build_integrated_data
 from release_bundle import (
     CASE_INDEX_NAME, CASE_INDEX_SCHEMA, MODEL_INPUT_NAME, activate_release, case_fingerprints,
-    copy_release_data, install_release, json_bytes, model_inputs,
+    copy_release_data, install_release, json_bytes, model_inputs, validate_dpwh_review_identities,
 )
 from screen import ROOT, evaluate, local_diffi, path_adjustment, run_screen, scenario_amount
 from tender_model_policy import build_tender_model_comparison
@@ -460,6 +460,9 @@ def _publish(
     dataset: dict[str, Any] | None = None,
 ) -> Path:
     data = dict(dataset) if dataset is not None else dashboard_data(analysis, data_dir)
+    # A duplicate DPWH review identity could attach notes to the wrong record.
+    # Reject it before deriving an identity or touching any output artifacts.
+    validate_dpwh_review_identities(data)
     snapshot_bytes = json.dumps(
         data, ensure_ascii=True, allow_nan=False, separators=(",", ":"), sort_keys=True,
     ).encode("utf-8")
@@ -703,6 +706,7 @@ def publish_release(
         staged_data.mkdir(parents=True)
         copy_release_data(data_dir, staged_data)
         analysis, dataset = _analyze_dashboard_copy(staged_data, expected_reports)
+        validate_dpwh_review_identities(dataset)
         verified_inputs = json_bytes(dataset["model_inputs"])
         (stage / MODEL_INPUT_NAME).write_bytes(verified_inputs)
         (stage / CASE_INDEX_NAME).write_bytes(json_bytes({

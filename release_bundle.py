@@ -125,8 +125,31 @@ def model_inputs(data_dir: Path, code_dir: Path) -> dict[str, Any]:
     }
 
 
+def validate_dpwh_review_identities(data: dict[str, Any]) -> None:
+    """Reject an ambiguous review key within either DPWH record representation.
+
+    The modern project list and legacy scored records may overlap: they can
+    describe the same contract. Within each list, however, two usable literal
+    IDs would collide in the review store, case index and project selector.
+    Keep existing identity spelling and legacy absent/empty list behavior.
+    """
+    group = data.get("dpwh", {})
+    for rows in (data.get("projects"), group.get("records") if isinstance(group, dict) else None):
+        if not isinstance(rows, list):
+            continue
+        seen = set()
+        for row in rows:
+            key = row.get("dpwh_contract_id") if isinstance(row, dict) else None
+            if not isinstance(key, str) or not key.strip():
+                continue
+            if key in seen:
+                raise ValueError("DPWH contract IDs must be unique within each dashboard record list.")
+            seen.add(key)
+
+
 def case_fingerprints(data: dict[str, Any]) -> dict[str, str]:
     """Fingerprint selected source-facing fields, not ML scores or reviewer data."""
+    validate_dpwh_review_identities(data)
     fingerprints = {}
     evidence = {}
     cases = data.get("evidence_cases", [])

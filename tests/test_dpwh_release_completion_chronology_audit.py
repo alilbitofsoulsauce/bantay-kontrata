@@ -142,7 +142,10 @@ class ReleaseCompletionChronologyTests(unittest.TestCase):
             ("ragged", raw, csv_bytes(raw, fields=PROJECTION_FIELDS) + b"RAGGED,row\r\n"),
         ):
             with self.subTest(label=label):
-                release, rid = self.seal(label, rows, original, input_rows=2, projection_bytes=data)
+                # Test the chronology projection parser itself, not the
+                # independent duplicate-dashboard-ID seal guard.
+                release, rid = self.seal(label, rows, original, input_rows=2, projection_bytes=data,
+                                         dashboard_projects=raw)
                 with self.assertRaises(ValueError):
                     self.inspect(original, release, rid)
 

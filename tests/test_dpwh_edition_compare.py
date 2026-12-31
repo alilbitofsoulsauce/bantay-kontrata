@@ -5,10 +5,11 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from release_bundle import (
-    CASE_INDEX_NAME, CASE_INDEX_SCHEMA, DASHBOARD_PATH, MODEL_INPUT_NAME, VALIDATION_PATH,
-    case_fingerprints, install_release, json_bytes, model_inputs, verify_release,
+    CASE_FIELDS, CASE_INDEX_NAME, CASE_INDEX_SCHEMA, DASHBOARD_PATH, MANIFEST_NAME,
+    MODEL_INPUT_NAME, RELEASE_SCHEMA, VALIDATION_PATH,
+    case_fingerprints, install_release, json_bytes, model_inputs, release_files, verify_release,
 )
-from tools.compare_dpwh_editions import _usable, compare_dpwh_editions
+from tools.compare_dpwh_editions import _record, _usable, compare_dpwh_editions
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +38,7 @@ class DpwhEditionComparisonTests(unittest.TestCase):
         self.releases = self.root / "sealed"
         self.releases.mkdir()
 
-    def seal(self, name, projects=None, *, legacy=None):
+    def seal(self, name, projects=None, *, legacy=None, historical_duplicate=False):
         stage = self.root / ("stage-" + name)
         folder = stage / "data"
         folder.mkdir(parents=True)
@@ -57,10 +58,36 @@ class DpwhEditionComparisonTests(unittest.TestCase):
         )
         (stage / VALIDATION_PATH).write_bytes(json_bytes({"snapshot_id": snapshot}))
         (stage / MODEL_INPUT_NAME).write_bytes(json_bytes(descriptor))
-        (stage / CASE_INDEX_NAME).write_bytes(json_bytes({
-            "schema": CASE_INDEX_SCHEMA, "cases": case_fingerprints(data),
-        }))
-        release_id, packet = install_release(stage, self.releases, snapshot, sha256(json_bytes(descriptor)).hexdigest())
+        if historical_duplicate:
+            # Build an authentic old-style last-wins index and manifest without
+            # calling today's semantic installer/verification guard. The
+            # embedded projects retain every duplicate row and exact amount.
+            self.assertIsInstance(projects, list)
+            self.assertIsNone(legacy)
+            cases = {}
+            for row in projects:
+                key = row.get("dpwh_contract_id") if isinstance(row, dict) else None
+                if isinstance(key, str) and key.strip():
+                    observed = {field: row.get(field) for field in CASE_FIELDS["dpwh"]}
+                    observed["curated_evidence"] = None
+                    cases["dpwh:" + key] = sha256(json_bytes(observed)).hexdigest()
+        else:
+            cases = case_fingerprints(data)
+        (stage / CASE_INDEX_NAME).write_bytes(json_bytes({"schema": CASE_INDEX_SCHEMA, "cases": cases}))
+        model_id = sha256(json_bytes(descriptor)).hexdigest()
+        if historical_duplicate:
+            manifest = json_bytes({
+                "schema": RELEASE_SCHEMA, "snapshot_id": snapshot,
+                "model_input_id": model_id, "files": release_files(stage),
+            })
+            (stage / MANIFEST_NAME).write_bytes(manifest)
+            release_id = sha256(manifest).hexdigest()
+            packet = self.releases / "editions" / release_id
+            packet.parent.mkdir(exist_ok=True)
+            self.assertFalse(packet.exists())
+            stage.rename(packet)
+        else:
+            release_id, packet = install_release(stage, self.releases, snapshot, model_id)
         return packet, {"release_id": release_id, "snapshot_id": snapshot}
 
     def tree(self):
@@ -161,10 +188,16 @@ class DpwhEditionComparisonTests(unittest.TestCase):
         nested_only, _ = self.seal("nested-only", legacy=[project()])
         with self.assertRaisesRegex(ValueError, "No canonical DPWH project list in the right release"):
             self.compare(left, nested_only)
-        duplicate, duplicate_ids = self.seal("duplicate", [project(), project(title="Duplicate fixture")])
-        verify_release(duplicate, duplicate_ids["release_id"])
-        with self.assertRaisesRegex(ValueError, "Duplicate exact DPWH contract in the right release"):
+        duplicate_rows = [project(), project(title="Duplicate fixture")]
+        duplicate, duplicate_ids = self.seal("duplicate", duplicate_rows, historical_duplicate=True)
+        with self.assertRaisesRegex(ValueError, "DPWH contract IDs must be unique"):
+            verify_release(duplicate, duplicate_ids["release_id"])
+        with self.assertRaisesRegex(ValueError, "Could not verify the right release"):
             self.compare(left, duplicate)
+        # Retain the inner defensive selector test independently of the
+        # stronger sealed-release refusal.
+        with self.assertRaisesRegex(ValueError, "Duplicate exact DPWH contract in the right release"):
+            _record({"projects": duplicate_rows}, CONTRACT, "right")
         damaged, _ = self.seal("damaged", [project(status="Completed")])
         with (damaged / DASHBOARD_PATH).open("ab") as artifact:
             artifact.write(b"\n<!-- fixture changed after sealing -->\n")

@@ -25,6 +25,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from release_bundle import (
     DASHBOARD_PATH, active_release, case_fingerprints, is_digest, json_bytes, model_inputs,
+    validate_dpwh_review_identities,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -299,6 +300,12 @@ def load_dashboard_snapshot(path: Path) -> DashboardSnapshot:
                 if not isinstance(value, str) or not value.strip() or f"{kind}:{value}" in keys:
                     raise ValueError(f"the dashboard contains an invalid or duplicate {kind} ID")
                 keys.add(f"{kind}:{value}")
+        # Do not collapse duplicate DPWH presentation rows onto one writable review key.
+        # Validate both supported lists independently, even when one is not the primary view.
+        try:
+            validate_dpwh_review_identities(data)
+        except ValueError:
+            raise RuntimeError("DPWH contract IDs must be unique within each dashboard record list.") from None
         dpwh_count = _extract_dpwh_keys(data, keys)
         counts = {
             "awards": len(data["award"]["records"]),
