@@ -181,6 +181,9 @@ tr.active td{background:#eff9f6}
 .dpwh-chronology-card dl{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(0,2fr);gap:.25rem 1rem}
 .dpwh-chronology-card dt{font-weight:650}
 .dpwh-chronology-card dd{min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#dpwhInspector .dpwh-chronology-card .source-locator-save{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#dpwhInspector .dpwh-chronology-card .source-locator-output label{display:block}
+#dpwhInspector .dpwh-chronology-card .source-locator-json{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:4px;font:inherit;font-family:monospace;resize:vertical}
 #dpwhChronologyControls{max-width:100%}
 #dpwhChronologyStatus{margin:.25rem 0 0}
 @media(max-width:560px){.dpwh-chronology-card dl{grid-template-columns:minmax(0,1fr)}.dpwh-chronology-card dd{margin-bottom:.4rem}}
@@ -3197,6 +3200,9 @@ function selectTab(tab, focus = false, {skipInfrastructureRender = false} = {}) 
     item.setAttribute("aria-selected", String(item === tab));
     item.tabIndex = item === tab ? 0 : -1;
     id(item.dataset.section).hidden = item !== tab;
+    if (changed && item !== tab && item.dataset.section === "infrastructure") {
+      id("dpwhInspector")?.resetDpwhChronologyLocator?.();
+    }
     if (changed && item !== tab && item.dataset.section === "evidence") {
       id("evidence").printIntent = null;
       id("evidence").cancelSourceIndexReturn?.();
@@ -5518,11 +5524,15 @@ function drawDpwhChronology(container, d, view, print = false) {
   const card = node("section","","dpwh-chronology-card dossier-box");
   card.append(node("h3","Recorded actual end precedes recorded start"),
     node("p","Private source comparison. The two dates below are recorded on the same original DPWH row marked Completed. This is a source discrepancy to check, not an XAI score or a finding of wrongdoing."));
+  const visibleCells = [];
   const list = (cls,pairs) => {
     const dl = node("dl","",cls);
     for (const [label,value] of pairs) {
-      const dd = node("dd"); dd.textContent = value; // Never entity-decode, trim or truncate an original cell.
-      dl.append(node("dt",label),dd);
+      const dt = node("dt",label), dd = node("dd");
+      dd.textContent = value; // Never entity-decode, trim or truncate an original cell.
+      const i = dl.children.length;
+      dl.append(dt,dd);
+      visibleCells.push([dl,dt,label,i],[dl,dd,value,i+1]);
     }
     card.append(dl);
   };
@@ -5538,6 +5548,83 @@ function drawDpwhChronology(container, d, view, print = false) {
     ["Source provenance SHA-256",view.release.provenance_sha256],["Source DPWH projection SHA-256",view.release.projection_sha256]]);
   card.append(node("p","Check the signed notice to proceed or start record, completion or acceptance record, and corrections for this contract. These entries do not establish when work began or ended, which date is wrong, payment, delay, noncompliance or corruption."));
   container.append(card);
+  if (!print && typeof addLocalSourceLocatorControl === "function") {
+    drawDpwhChronologyLocator(container,card,d,view,lead,visibleCells);
+  }
+}
+
+function drawDpwhChronologyLocator(container,card,d,view,lead,visibleCells) {
+  const snapshot = data.snapshot_id, owner = data, projects = data.projects;
+  const report = data.dpwh_release_completion_chronology_audit, token = container.dpwhChronologyIntent;
+  const infrastructure = id("infrastructure"), key = d.dpwh_contract_id;
+  // The viewer snapshot guards stale UI only; the locator names the immutable SOURCE release.
+  if (typeof publicReviewDemo === "undefined" || publicReviewDemo !== false ||
+      typeof snapshot !== "string" || snapshot.length!==64 || /[^0-9a-f]/.test(snapshot) ||
+      !token || infrastructure.hidden || id("dpwhInspector")!==container ||
+      projectState.selected!==key || view.byId.get(key)!==lead || view.rows.get(key)!==d) return;
+  const release = view.release, source = view.source, raw = lead.raw_cells, row = lead.source_csv_row;
+  const locator = {
+    schema:"bantay-dpwh-chronology-source-locator/v1",
+    dpwh_contract_id:key, source_csv_row:row, source_sha256:source.sha256,
+    source_release_id:release.release_id, source_snapshot_id:release.snapshot_id,
+    source_provenance_sha256:release.provenance_sha256, source_projection_sha256:release.projection_sha256,
+    source_format:source.format, fields:["dpwh_contract_id","title","status","start_date","actual_end_date"]
+  };
+  const context = "DPWH contract " + key + ", logical row " + row + ", file " + source.sha256;
+  const accessibleName = "Save source locator for " + context;
+  const filename = "bantay-dpwh-chronology-" + release.release_id + "-" + source.sha256 + "-row-" + row + ".json";
+  card.append(node("p","Save a metadata-only locator to check this exact row with the local verifier, matching original file and source release. The locator contains identifiers and field names, not the project title, dates, status or saved review notes.","small"));
+  const visibleChildren = Array.from(card.children, el=>[el,el.textContent]);
+  const reportSignature = JSON.stringify(report), selectedSignature = JSON.stringify(d);
+  const projectSignature = JSON.stringify(projects), projectRows = projects.slice();
+  const reportLeads = report.leads, leadRows = reportLeads.slice();
+  let output = null, control = null, reset = null;
+  const stale = () => { reset?.(); return false; };
+  const current = save => {
+    // A mutated object can even become unserializable. Treat any failed check as stale.
+    try {
+      if (publicReviewDemo!==false || data!==owner || data.snapshot_id!==snapshot ||
+        data.projects!==projects || data.dpwh_release_completion_chronology_audit!==report ||
+        container.dpwhChronologyIntent!==token || id("dpwhInspector")!==container ||
+        id("infrastructure")!==infrastructure || infrastructure.hidden || container.hidden ||
+        projectState.selected!==key || d.dpwh_contract_id!==key || report.release!==release ||
+        report.source!==source || report.leads!==reportLeads || lead.raw_cells!==raw ||
+        !card.isConnected || card.hidden || card.parentElement!==container || !infrastructure.contains(container) ||
+        save!==control || !save.isConnected || save.disabled || save.hidden || save.parentElement!==card ||
+        save.textContent!=="Save source locator" || save.getAttribute("aria-label")!==accessibleName ||
+        save.type!=="button" || save.closest?.("[hidden]") ||
+        !output || output.hidden || output.parentElement!==card ||
+        card.children[visibleChildren.length]!==save || card.children[visibleChildren.length+1]!==output ||
+        card.children.length!==visibleChildren.length+2 ||
+        !visibleChildren.every(([el,text],i)=>card.children[i]===el && !el.hidden && el.textContent===text) ||
+        !visibleCells.every(([dl,el,text,i])=>dl.parentElement===card && !dl.hidden &&
+          el.parentElement===dl && dl.children[i]===el && !el.hidden && el.textContent===text) ||
+        projects.length!==projectRows.length || projectRows.some((p,i)=>projects[i]!==p) ||
+        reportLeads.length!==leadRows.length || leadRows.some((l,i)=>reportLeads[i]!==l)) return stale();
+      // Validate again before using a saved callback. Reference checks alone miss in-place edits.
+      const live = dpwhChronologyView();
+      const exact = !!live && live.rows.get(key)===d && live.byId.get(key)===lead &&
+        JSON.stringify(report)===reportSignature && JSON.stringify(d)===selectedSignature &&
+        JSON.stringify(projects)===projectSignature;
+      return exact || stale();
+    } catch {
+      return stale();
+    }
+  };
+  addLocalSourceLocatorControl(card,locator,accessibleName,filename,current,
+    "Locator JSON (read-only) for " + context,true);
+  if (card.children.length!==visibleChildren.length+2) return;
+  control = card.children[visibleChildren.length];
+  output = card.children[visibleChildren.length+1];
+  // Invalidate the detached callback and clear even an already-open manual fallback
+  // when navigation hides the inspector, or rerender replaces it.
+  reset = () => {
+    output.replaceChildren();
+    control.disabled = true;
+    if (container.dpwhChronologyIntent===token) container.dpwhChronologyIntent = null;
+    if (container.resetDpwhChronologyLocator===reset) container.resetDpwhChronologyLocator = null;
+  };
+  container.resetDpwhChronologyLocator = reset;
 }
 
 function bindDpwhChronologyPrint(container,d) {
@@ -5638,6 +5725,7 @@ function dpwhScheduleModelContexts(d) {
 function drawProjectInspector(d, chronology = typeof dpwhChronologyView === "function" ? dpwhChronologyView() : undefined) {
   const container = id("dpwhInspector");
   if (!container) return;
+  container.resetDpwhChronologyLocator?.();
   container.dpwhChronologyIntent = null;
   container.replaceChildren();
   if (!d) {
