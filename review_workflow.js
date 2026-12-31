@@ -371,6 +371,10 @@ function drawCaseReview(container,kind,d) {
   actions.append(save,discard);
   footer.append(pending,connection,actions,feedback);
   form.append(footer);
+  panel.dataset.reviewCaseKey = key;
+  panel.reviewCaseRecord = d;
+  panel.reviewCaseSummary = summary;
+  panel.reviewCaseForm = form;
   panel.append(summary,form);
   if (serverReviewMode) addPriorCaseHistory(panel,key);
   container.append(panel);
@@ -559,78 +563,121 @@ function drawCaseReview(container,kind,d) {
 
 function openSavedReview(key) {
   const match = reviewRecords.get(key);
-  if (!match) return;
+  if (!match || !["award","tender","dpwh"].includes(match.kind)) return;
   const {kind,d} = match;
   const view = reviewViews[kind];
+  const selected = d?.[view?.key];
+  if (!view || typeof selected !== "string" || reviewKey(kind,d)!==key ||
+      (kind==="dpwh" ? typeof usableDpwhReviewId!=="function" || !usableDpwhReviewId(selected) : !selected.trim())) return;
+  // A Saved key must still resolve to exactly one current authoritative row,
+  // and to that same registered object. Never normalize a DPWH ID or switch roles.
+  const exactIndex = rows => {
+    if (!Array.isArray(rows)) return -1;
+    let found = -1;
+    for (let i=0; i<rows.length; i++) {
+      if (rows[i]?.[view.key]!==selected) continue;
+      if (found!==-1 || rows[i]!==d) return -1;
+      found = i;
+    }
+    return found;
+  };
+  const registered = () => reviewViews[kind]===view && reviewRecords.get(key)?.kind===kind &&
+    reviewRecords.get(key)?.d===d && d[view.key]===selected && reviewKey(kind,d)===key;
+  const current = () => registered() && exactIndex(recordsForReviewKind(kind))>=0;
+  if (!current()) return;
   if (kind === "dpwh") {
     if (id("dpwhSearch")) id("dpwhSearch").value = "";
     if (id("dpwhBarangay")) id("dpwhBarangay").value = "";
     if (id("dpwhFlood")) id("dpwhFlood").checked = false;
     if (id("dpwhFlagsOnly")) id("dpwhFlagsOnly").checked = false;
     if (id("dpwhReviewStatus")) id("dpwhReviewStatus").value = "";
-    // A target-evidence filter must not redirect an exact Saved DPWH case
-    // to the first visible lead. Retain filters that still show this case.
-    const targetOnly = id("dpwhTargetChronologyOnly"), costOnly = id("dpwhCostAboveAbc");
-    const targetView = typeof dpwhTargetChronologyView === "function" ? dpwhTargetChronologyView() : undefined;
-    const contractId = d.dpwh_contract_id;
-    if (targetView && targetView.rows.get(contractId)!==d) return;
-    if (targetOnly?.checked && !targetView?.byId.has(contractId)) targetOnly.checked = false;
-    if (targetView && costOnly?.checked && data.dpwh?.recorded_cost_check_available===true &&
+    // Retain each matching evidence filter; clear only a checked filter that
+    // could hide this exact Saved case (or its stale, unavailable control).
+    const actualOnly = id("dpwhChronologyOnly"), targetOnly = id("dpwhTargetChronologyOnly");
+    const costOnly = id("dpwhCostAboveAbc");
+    const actualView = actualOnly?.checked && typeof dpwhChronologyView==="function" ? dpwhChronologyView() : null;
+    const targetView = targetOnly?.checked && typeof dpwhTargetChronologyView==="function" ? dpwhTargetChronologyView() : null;
+    if (actualOnly?.checked && (!actualView || actualView.rows.get(selected)!==d || !actualView.byId.has(selected))) actualOnly.checked = false;
+    if (targetOnly?.checked && (!targetView || targetView.rows.get(selected)!==d || !targetView.byId.has(selected))) targetOnly.checked = false;
+    if (costOnly?.checked && data.dpwh?.recorded_cost_check_available===true &&
         typeof dpwhRecordedCostAboveAbc==="function" && !dpwhRecordedCostAboveAbc(d)) costOnly.checked = false;
-    selectTab(id(view.tabId || "infrastructure-tab"));
-    projectState.selected = d.dpwh_contract_id;
-    const filtered = projectFilter();
-    const rowIndex = Math.max(0,filtered.indexOf(d));
-    projectState.page = Math.floor(rowIndex / projectPageSize);
-    renderProjects(d.dpwh_contract_id);
-    if (targetView && projectState.selected!==contractId) return;
-    const panel = id(view.inspector)?.querySelector(".review-entry");
-    if (panel) {
-      panel.open = true;
-      panel.querySelector("summary")?.focus();
-      panel.scrollIntoView({block:"nearest"});
-    }
-    return;
-  }
-  const statusFilter = id(kind + "ReviewStatus");
-  if (statusFilter) statusFilter.value = "";
-  const xaiFilter = id(kind + "XaiFilter");
-  if (xaiFilter) xaiFilter.value = "";
-  if (kind === "award") {
-    id("awardSearch").value = "";
-    id("awardCategory").value = "";
-    id("flagsOnly").checked = false;
-    id("awardLinked").checked = false;
-    view.state.month = "";
-    drawTimeline();
   } else {
-    id("tenderSearch").value = "";
-    id("tenderMode").value = "";
-    id("tenderFlagsOnly").checked = false;
-    const budgetOnly = id("tenderBudgetOnly");
-    if (budgetOnly) budgetOnly.checked = false;
+    const statusFilter = id(kind + "ReviewStatus");
+    if (statusFilter) statusFilter.value = "";
+    const xaiFilter = id(kind + "XaiFilter");
+    if (xaiFilter) xaiFilter.value = "";
+    if (kind === "award") {
+      id("awardSearch").value = "";
+      id("awardCategory").value = "";
+      id("flagsOnly").checked = false;
+      id("awardLinked").checked = false;
+      view.state.month = "";
+      drawTimeline();
+    } else {
+      id("tenderSearch").value = "";
+      id("tenderMode").value = "";
+      id("tenderFlagsOnly").checked = false;
+      const budgetOnly = id("tenderBudgetOnly");
+      if (budgetOnly) budgetOnly.checked = false;
+    }
   }
-  const selected = d[view.key];
-  let rowIndex;
-  if (kind === "tender") {
-    // Tender's active lens can rank this record on a different page than the archive.
-    rowIndex = view.filter().findIndex(row => row[view.key] === selected);
-    if (rowIndex === -1) return;
+  // Establish exact membership and page in the actual filtered queue,
+  // including the active Tender lens, before switching to the inspector.
+  const filtered = view.filter();
+  const rowIndex = exactIndex(filtered);
+  if (rowIndex<0 || !current()) return;
+  const tab = id(view.tabId || (kind==="dpwh" ? "infrastructure-tab" : view.verb + "-tab"));
+  if (!tab) return;
+  if (kind==="dpwh") {
+    selectTab(tab,false,{skipInfrastructureRender:true});
+    view.state.selected = selected;
+    view.state.page = Math.floor(rowIndex / projectPageSize);
+    renderProjects(selected,filtered);
+  } else {
+    selectTab(tab);
+    view.state.page = Math.floor(rowIndex / reviewPageSize);
+    // Exact-only selection cannot replace a missing row with the first visible case.
+    renderReview(kind,selected,false,false,false,{filtered},true);
   }
-  selectTab(id(view.tabId || (view.verb + "-tab")));
-  view.state.page = Math.floor((rowIndex ?? data[kind].records.indexOf(d)) / reviewPageSize);
-  renderReview(kind,selected);
-  if (kind === "tender" && view.state.selected !== selected) {
-    showReviewQueue(kind, {focusSearch:true});
+  if (view.state.selected!==selected || !current()) {
+    if (kind!=="dpwh" && typeof showReviewQueue==="function") showReviewQueue(kind,{focusSearch:true});
     return;
   }
-  if (typeof showReviewCase === "function") showReviewCase(kind);
-  const panel = id(view.inspector)?.querySelector(".review-entry");
-  if (panel) {
-    panel.open = true;
-    panel.querySelector("summary")?.focus();
-    panel.scrollIntoView({block:"nearest"});
+  const sectionId = kind==="dpwh" ? "infrastructure" : kind==="award" ? "awards" : "tenders";
+  const section = id(sectionId), inspector = id(view.inspector);
+  const activeInspector = () => current() && view.state.selected===selected &&
+    id(sectionId)===section && section?.isConnected && !section.hidden &&
+    id(view.inspector)===inspector && inspector?.isConnected && section.contains(inspector);
+  if (!activeInspector()) return;
+  const panels = inspector.querySelectorAll(".review-entry");
+  if (!panels.length) {
+    if (kind!=="dpwh" && typeof showReviewCase==="function") showReviewCase(kind);
+    return;
   }
+  if (panels.length!==1) return;
+  const panel = panels[0], summary = panel.querySelector("summary"), form = panel.querySelector("form");
+  // The editor's closure owns a typed review key. Check the current attached
+  // panel and the very same row, summary and form that were created for it;
+  // a stale/misdirected render must never disclose or focus another note.
+  const activePanel = () => {
+    if (!activeInspector()) return false;
+    const currentPanels = inspector.querySelectorAll(".review-entry");
+    return currentPanels.length===1 && currentPanels[0]===panel &&
+      panel.isConnected && panel.parentElement===inspector &&
+      panel.dataset.reviewCaseKey===key && panel.reviewCaseRecord===d &&
+      !!summary?.isConnected && summary.parentElement===panel && panel.reviewCaseSummary===summary &&
+      panel.querySelector("summary")===summary && !!form?.isConnected && form.parentElement===panel &&
+      panel.reviewCaseForm===form && panel.querySelector("form")===form;
+  };
+  if (!activePanel()) return;
+  // A mobile case pane may still be hidden by its queue. Reveal only the
+  // exact attached editor's case, then revalidate visibility and identity.
+  if (kind!=="dpwh" && typeof showReviewCase==="function") showReviewCase(kind);
+  const visiblePanel = () => activePanel() && !panel.closest?.("[hidden]");
+  if (!visiblePanel()) return;
+  panel.open = true;
+  summary.focus();
+  if (visiblePanel()) panel.scrollIntoView({block:"nearest"});
 }
 
 function sortedReviews(entries = loadReviews()) {

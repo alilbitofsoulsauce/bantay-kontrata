@@ -41,10 +41,19 @@ class Element {
   contains(el){return el!=null && (el===this || this.children.some(c=>c?.contains?.(el)))}
   setAttribute(k,v){this.attrs[k]=v}
   querySelector(q){
-    if (q==="summary") return this.find(x=>x.tag==="summary");
+    if (q==="summary" || q==="form") return this.find(x=>x.tag===q);
     if (q==="button[aria-pressed=\"true\"]") return this.find(x=>x.tag==="button" && x.attrs["aria-pressed"]==="true");
     if (q.includes("status")) return this.find(x=>x.attrs.name==="status");
     return this.find(x=>x.className.split(" ").includes(q.slice(1)));
+  }
+  querySelectorAll(q){
+    const matches=[];
+    const visit=parent=>{for(const child of parent.children){
+      if (!(child instanceof Element)) continue;
+      if (q.startsWith(".") ? child.className.split(" ").includes(q.slice(1)) : child.tag===q) matches.push(child);
+      visit(child);
+    }};
+    visit(this);return matches;
   }
   find(fn){
     for (const n of this.children){
@@ -116,7 +125,7 @@ const drawTimeline=()=>{timelineRenders++};
 const modelForKind=()=>null, getRecordConsensus=()=>({top_feature:"test factor"});
 const tenderLensRow=d=>({entry:{rank:d.rank,score:.45,queued:d.queued},detail:{}});
 const tenderLensFactorName=()=>"test dimension", number={format:String};
-const reviewKey=(kind,d)=>kind+":"+(d.bid_reference ?? d.dpwh_contract_id);
+const reviewKey=(kind,d)=>kind+":"+d[kind==="dpwh"?"dpwh_contract_id":reviewViews[kind].key];
 const reviewRecords=new Map([["tender:12954819",{}],["dpwh:abc",{}]]);
 const isDpwhReviewEnabled=()=>dpwhEnabled;
 const paintQueueStatuses=()=>{}, requestPrint=callback=>callback();
@@ -136,19 +145,31 @@ function publishOrder(rows,queued=[rows[0]]){
   data.tender_model_comparison={version:"tender-model-policy-v1",status:"ready",
     eligible_count:rows.length,capacity:queued.length,by_reference:byRef};
 }
+// Model the actual attached inspector and the specific review editor created
+// for the typed row; a similarly named stale panel must not pass the guard.
+function connectSavedChild(child,parent){
+  child.parentElement=parent;
+  Object.defineProperty(child,"isConnected",{configurable:true,
+    get(){return parent.isConnected && parent.contains(child);}});
+}
 function attachReviewPanel(kind,d){
   const view=reviewViews[kind], host=id(view.inspector);
   const key=d?.[view.key];
   if(kind==="award") host.replaceChildren(node("h2","Title "+key,"case-heading"));
   if(!key) return;
-  const panel=node("details","","review-entry");
+  const panel=node("details","","review-entry"), summary=node("summary","Review "+key), form=node("form");
   panel.open=false;
   panel.dataset.case=key;
-  panel.append(node("summary","Review "+key));
-  host.append(panel);
+  panel.dataset.reviewCaseKey=reviewKey(kind,d);
+  panel.reviewCaseRecord=d;panel.reviewCaseSummary=summary;panel.reviewCaseForm=form;
+  panel.append(summary,form);connectSavedChild(summary,panel);connectSavedChild(form,panel);
+  host.append(panel);connectSavedChild(panel,host);
+  panel.closest=q=>q==="[hidden]" && id(kind+"s").hidden ? id(kind+"s") : null;
 }
 for(const kind of ["award","tender"]){
-  const view=reviewViews[kind], initial=view.draw;
+  const view=reviewViews[kind], initial=view.draw, section=id(kind+"s"), host=id(view.inspector);
+  Object.defineProperties(section,{isConnected:{value:true},hidden:{get:()=>selectedTab!==id(view.tabId)}});
+  section.append(host);connectSavedChild(host,section);
   view.draw=d=>{initial(d);attachReviewPanel(kind,d);};
 }
 function remember(kind,d){
@@ -185,6 +206,7 @@ class ReviewJourneyTests(unittest.TestCase):
             saved = [
                 between(template, "function tenderLensBundle(", "function updateTenderLensControls("),
                 between(template, "function tenderFilter(", "function pageText("),
+                between(workflow, "const recordsForReviewKind =", "const reviewRecords ="),
                 between(workflow, "function openSavedReview(", "function sortedReviews("),
                 SAVED_NAVIGATION,
             ]
@@ -746,13 +768,42 @@ reviewViews.tender.filter=()=>{
   const rows=normalFilter();
   return ++calls===1 ? rows : rows.filter(row=>row!==C);
 };
+// Selection and rendering now use one exact prepared queue instead of
+// re-filtering into a different record. The second-pass trap cannot redirect.
+openSavedReview(remember("tender",C));
+assert.equal(calls,1);
+assert.equal(selectedTab,id("tenders-tab"));
+assert.equal(tenderState.selected,C.bid_reference);
+assertReviewFocused("tender",C.bid_reference);
+
+// Keep the older no-wrong-review safety assertion when the renderer actually
+// fails to attach the requested editor, even if the selected key looks right.
+reviewViews.tender.filter=normalFilter;
+renderReview("tender",A.bid_reference);
+showReviewQueue("tender",{focusSearch:true});
+const other=id("tenderInspector").querySelector(".review-entry");
+assert(other && other.dataset.case===A.bid_reference && !other.open);
+const normalDraw=reviewViews.tender.draw;
+reviewViews.tender.draw=d=>{if(d!==C)normalDraw(d);};
+selectedTab=id("saved-tab");trigger.focus();
+openSavedReview(remember("tender",C));
+assert.equal(selectedTab,id("tenders-tab"));
+assert.equal(tenderState.selected,C.bid_reference);
+assert.equal(id("tenderLayout").dataset.pane,"queue");
+assert.equal(document.activeElement,trigger);
+assert.equal(id("tenderInspector").querySelector(".review-entry"),other);
+assert.equal(other.open,false);
+
+// If the renderer also reports a different selected key, retain the earlier
+// safe queue/Search recovery; never reveal the surviving sibling note.
+reviewViews.tender.draw=d=>{if(d===C)tenderState.selected=A.bid_reference;else normalDraw(d);};
+selectedTab=id("saved-tab");trigger.focus();
 openSavedReview(remember("tender",C));
 assert.equal(selectedTab,id("tenders-tab"));
 assert.notEqual(tenderState.selected,C.bid_reference);
 assert.equal(id("tenderLayout").dataset.pane,"queue");
 assert.equal(document.activeElement,id("tenderSearch"));
-const other=id("tenderInspector").querySelector(".review-entry");
-assert(other && other.dataset.case!==C.bid_reference);
+assert.equal(id("tenderInspector").querySelector(".review-entry"),other);
 assert.equal(other.open,false);
 """, real_saved=True)
 

@@ -36,7 +36,9 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("nod
 const html=fs.readFileSync(process.argv[2],"utf8");
 const workflow=fs.readFileSync(require("node:path").join(require("node:path").dirname(process.argv[2]),"review_workflow.js"),"utf8");
 const savedStart=workflow.indexOf("function openSavedReview("),savedEnd=workflow.indexOf("function sortedReviews(",savedStart);
-assert(savedStart>=0&&savedEnd>savedStart);const savedOpen=workflow.slice(savedStart,savedEnd);
+const rosterStart=workflow.indexOf("const recordsForReviewKind ="),rosterEnd=workflow.indexOf("const reviewRecords =",rosterStart);
+assert(savedStart>=0&&savedEnd>savedStart&&rosterStart>=0&&rosterEnd>rosterStart);
+const savedOpen=workflow.slice(rosterStart,rosterEnd)+"\n"+workflow.slice(savedStart,savedEnd);
 function part(a,b){
  const i=html.indexOf(a),j=html.indexOf(b,i+a.length);assert(i>=0&&j>i,a+" -> "+b);return html.slice(i,j);
 }
@@ -86,7 +88,9 @@ function world(input,demo=false){
    const e=make("div");e.id=k;e.value=k==="dpwhSort"?"recent":"";
    if(["evidence","saved","awards","tenders",D+"Controls","dpwhChronologyControls"].includes(k))e.hidden=true;
    map.set(k,e);
-   (k.startsWith("dpwh")&&k!=="dpwhInspector"&&!k.endsWith("tab")?id("infrastructure"):k==="dpwhInspector"?id("infrastructure"):body).append(e);
+   const parent=k==="awardInspector"?id("awards"):k==="tenderInspector"?id("tenders"):
+     (k.startsWith("dpwh")&&!k.endsWith("tab")?id("infrastructure"):body);
+   parent.append(e);
   }return map.get(k);
  }
  const node=(tag,s="",c="")=>make(tag,decode(s),c);
@@ -99,13 +103,22 @@ function world(input,demo=false){
  const recordMaps={dpwh:new Map(legacy.map(x=>[x.dpwh_contract_id,x])),
    award:new Map(data.award.records.map(x=>[x.record_id,x])),tender:new Map(data.tender.records.map(x=>[x.bid_reference,x]))};
  const noop=()=>{};
- const reviewViews={dpwh:{state:{},key:"dpwh_contract_id",tabId:"infrastructure-tab",inspector:"dpwhInspector"},
+ const projectState={page:0,selected:"007"};
+ const reviewViews={dpwh:{state:projectState,key:"dpwh_contract_id",tabId:"infrastructure-tab",inspector:"dpwhInspector",filter:()=>scope.projectFilter()},
   award:{state:{},key:"record_id",tabId:"awards-tab",inspector:"awardInspector",filter:()=>data.award.records},
   tender:{state:{},key:"bid_reference",tabId:"tenders-tab",inspector:"tenderInspector",filter:()=>data.tender.records}};
  const reviewRecords=new Map();for(const [kind,records] of Object.entries(recordMaps))for(const [key,d] of records)reviewRecords.set(kind+":"+key,{kind,d});
- const reviewPanel=(p,kind,d)=>{const panel=node("details","","review-entry");panel.open=false;panel.append(node("summary","Review "+kind+":"+d[reviewViews[kind].key]));p.append(panel);};
+ // A synthetic review editor still owns the exact typed row and attached
+ // summary/form refs created by the real drawCaseReview contract.
+ const reviewPanel=(p,kind,d)=>{
+   const key=kind+":"+d[reviewViews[kind].key];
+   const panel=node("details","","review-entry"),summary=node("summary","Review "+key),form=node("form");
+   panel.open=false;panel.dataset.reviewCaseKey=key;panel.reviewCaseRecord=d;
+   panel.reviewCaseSummary=summary;panel.reviewCaseForm=form;
+   panel.append(summary,form);p.append(panel);
+ };
  const scope={data,document,id,node,addCell,tabs,recordMaps,reviewRecords,reviewViews,publicReviewDemo:demo,selectedEvidence:null,
-  projectState:{page:0,selected:"007"},projectPageSize:10,polygons:[],URL,structuredClone,
+  projectState,projectPageSize:10,polygons:[],URL,structuredClone,
   signed:String,money:{format:String},number:{format:String},pct:String,numOr:(v,b)=>v??b,
   clean:v=>String(v??"").toLowerCase(),matchesReviewStatus:()=>true,pageText:()=>"",
   paintQueueStatuses:noop,drawMap:noop,reviewKey:(k,d)=>k+":"+d[reviewViews[k].key],drawCaseReview:reviewPanel,
