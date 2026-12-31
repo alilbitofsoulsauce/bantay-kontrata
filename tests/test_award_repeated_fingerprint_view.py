@@ -132,7 +132,8 @@ const groups=w=>byClass(w.results(),"repeated-award-group");
 const members=w=>byClass(w.detail(),"repeated-award-member");
 const citations=e=>only(byClass(e,"repeated-award-citations"),"selected citation page");
 const fields=e=>only(byClass(e,"repeated-award-fields"),"selected common source cells");
-const forbidden=e=>all(e).some(x=>cls(x,"source-locator-save")||x.tag==="textarea"||
+const forbidden=e=>all(e).some(x=>cls(x,"source-locator-save")||cls(x,"source-locator-output")||
+ cls(x,"repeated-award-source-locator")||x.tag==="textarea"||
  (x.tag==="a"&&/^https?:/i.test(x.href||x.getAttribute("href")||"")));
 const neutral=w=>{const n=w.before();assert(!n.textContent.includes("philgeps:award:")&&!byClass(n,"repeated-award-fields").length);assert(!forbidden(n));w.after();};
 function verifyFields(e,lead){
@@ -143,7 +144,21 @@ function verifyFields(e,lead){
  assert.match(f.children.filter(x=>x.tag==="dt").map(x=>x.textContent).join(" "),/quantity.*(?:notice|item).*requirement/i);
  assert(!f.textContent.includes("PRIVATE_OPTIONAL_DELIVERY_SITE"));
  if(!lead.raw_cells.awardee.includes("PRIVATE_OTHER_GROUP_SUPPLIER"))assert(!e.textContent.includes("PRIVATE_OTHER_GROUP_SUPPLIER"));
- assert(!all(e).some(x=>x.tag==="img"||x.tag==="script"));assert(!forbidden(e));
+ assert(!all(e).some(x=>x.tag==="img"||x.tag==="script"||
+   (x.tag==="a"&&/^https?:/i.test(x.href||x.getAttribute("href")||""))));
+ if(e.id==="printDossier")assert(!forbidden(e),"print exposes no locator or fallback");
+ else {
+  const rows=citations(e).children;
+  assert.equal(byClass(e,"source-locator-save").length,rows.length,"each eligible visible anchor has one explicit Save");
+  for(const row of rows){
+   const box=only(byClass(row,"repeated-award-source-locator"),"one registered locator");
+   const save=only(byClass(box,"source-locator-save"),"one selected anchor Save");
+   const output=only(byClass(box,"source-locator-output"),"one output per anchor");
+   assert.equal(save.type,"button");assert.equal(save.textContent,"Save source locator");assert(!save.disabled);
+   assert.equal(output.textContent,"");assert(!output.children.length);
+  }
+  assert(!all(e).some(x=>x.tag==="textarea"),"no fallback before explicit click");
+ }
 }
 function verifyAnchors(e,member,page){
  const list=citations(e), expected=member.observations.slice(page*20,(page+1)*20);
