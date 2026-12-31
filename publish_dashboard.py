@@ -7,6 +7,7 @@ from collections.abc import Callable
 from hashlib import sha256
 import json
 import os
+import sys
 from pathlib import Path, PureWindowsPath
 import tempfile
 from typing import Any
@@ -372,10 +373,20 @@ def _load_dashboard_shell() -> tuple[str, str]:
 
 
 _DPWH_RELEASE_AUDIT = "dpwh_release_completion_chronology_audit"
+_AWARD_NTP_END_AUDIT = "award_ntp_contract_end_chronology_audit"
+_AWARD_NTP_END_FLAG = "--include-award-ntp-contract-end-chronology-audit"
+_AWARD_NTP_END_INJECTED = "Award NTP/end evidence must be generated from the explicit verified input stage."
 
 
-def _dpwh_private_output(
-    output: Path, data_dir: Path, source_root: str, parent_stat: os.stat_result | None = None,
+def _award_ntp_end_mode(argv: list[str]) -> bool:
+    # Distinctive malformed/abbreviated new options also use the strict parser
+    # and fail closed. The older shared-prefix shorthand still means legacy NTP.
+    return any(arg.startswith("--include-award-ntp-co") for arg in argv)
+
+
+def _private_output(
+    output: Path, data_dir: Path, source_roots: tuple[str, ...], error: str,
+    parent_stat: os.stat_result | None = None,
 ) -> tuple[Path, os.stat_result]:
     """Reserve nothing yet; never place a private report in source or repository paths."""
     from dpwh_release_completion_chronology_audit import _local_path
@@ -392,7 +403,8 @@ def _dpwh_private_output(
             raise ValueError
         dest = parent / name
         protected = [p.resolve(strict=True) for p in (
-            ROOT, _local_path(data_dir, directory=True), _local_path(source_root, directory=True),
+            ROOT, _local_path(data_dir, directory=True),
+            *(_local_path(root, directory=True) for root in source_roots),
         )]
         # Short DOS names and alternate drive spellings can refer to the same
         # physical directory without the same lexical prefix.
@@ -402,7 +414,27 @@ def _dpwh_private_output(
             raise ValueError
         return dest, observed
     except (OSError, TypeError, ValueError, RuntimeError):
-        raise ValueError("Private DPWH output must be a new local directory outside the repository, data and source release.") from None
+        raise ValueError(error) from None
+
+
+def _dpwh_private_output(
+    output: Path, data_dir: Path, source_root: str, parent_stat: os.stat_result | None = None,
+) -> tuple[Path, os.stat_result]:
+    return _private_output(
+        output, data_dir, (source_root,),
+        "Private DPWH output must be a new local directory outside the repository, data and source release.",
+        parent_stat,
+    )
+
+
+def _award_ntp_end_private_output(
+    output: Path, data_dir: Path, parent_stat: os.stat_result | None = None,
+) -> tuple[Path, os.stat_result]:
+    return _private_output(
+        output, data_dir, (),
+        "Private Award NTP/end output must be a new local directory outside the repository and data.",
+        parent_stat,
+    )
 
 
 def _check_dpwh_scoring_inputs(data_dir: Path, report: dict[str, Any]) -> None:
@@ -418,15 +450,22 @@ def _check_dpwh_scoring_inputs(data_dir: Path, report: dict[str, Any]) -> None:
         raise ValueError("DPWH scoring inputs do not match the selected release evidence.") from None
 
 
-def _publish_private_dpwh_artifacts(
+def _publish_private_artifacts(
     analysis: dict[str, Any], dataset: dict[str, Any], output: Path,
-    data_dir: Path, shell: tuple[str, str], check_parent: Callable[[], None],
+    data_dir: Path, shell: tuple[str, str], check_parent: Callable[[], None], *,
+    award_ntp_end_report: dict[str, Any] | None = None,
+    check_inputs: Callable[[], None] | None = None,
 ) -> Path:
     """Build complete artifacts off-path, then exclusively claim a NEW destination."""
     check_parent()
     with tempfile.TemporaryDirectory(prefix=".bantay-private-", dir=output.parent) as work:
         completed = Path(work)
-        dashboard = _publish(analysis, completed, data_dir, shell, dataset=dataset)
+        dashboard = _publish(
+            analysis, completed, data_dir, shell, dataset=dataset,
+            **({"award_ntp_end_report": award_ntp_end_report} if award_ntp_end_report is not None else {}),
+        )
+        if check_inputs is not None:
+            check_inputs()
         check_parent()
         # Unlike renaming a directory onto output on POSIX, this cannot replace
         # an empty directory created by another invocation during the build.
@@ -445,6 +484,118 @@ def _publish_private_dpwh_artifacts(
     return output / dashboard.name
 
 
+def _publish_private_dpwh_artifacts(
+    analysis: dict[str, Any], dataset: dict[str, Any], output: Path,
+    data_dir: Path, shell: tuple[str, str], check_parent: Callable[[], None],
+) -> Path:
+    return _publish_private_artifacts(analysis, dataset, output, data_dir, shell, check_parent)
+
+
+def _award_ntp_end_input_pins(data_dir: Path) -> dict[str, str]:
+    """Pin the exact inventory copied for scoring, not its normalized text digests."""
+    import re
+    import stat
+
+    from dpwh_chronology_source_verifier import _local_argument
+    from release_bundle import MAX_FILES, MAX_FILE_BYTES, SOURCE_NAMES, release_data_paths
+    from tools.audit_award_ntp_chronology import _official_dir
+    from tools.audit_tender_closing_clocks import _MAX_ARCHIVE, _MAX_MANIFEST, _file, _node
+
+    try:
+        # The enumerator's paths are immediate children of this root or its
+        # official directory. Check both directory chains before reading files.
+        official = _official_dir(_local_argument(data_dir))
+        root = official.parent
+        selected = set()
+        # Preflight the same allowed names before is_file(): a dangling link,
+        # junction or nonregular entry must not disappear from the inventory.
+        for name in SOURCE_NAMES:
+            path = root / name
+            try:
+                _node(path, stat.S_ISREG)
+            except FileNotFoundError:
+                continue
+            selected.add(path)
+        for path in official.iterdir():
+            if re.fullmatch(r"[A-Za-z0-9_-]+\.(?:csv|json|jsonl)", path.name):
+                _node(path, stat.S_ISREG)
+                selected.add(path)
+                if len(selected) > MAX_FILES:
+                    raise ValueError
+        paths = release_data_paths(root)
+        if len(paths) > MAX_FILES or set(paths) != selected:
+            raise ValueError
+        pins = {}
+        for path in paths:
+            name = path.relative_to(root).as_posix()
+            limit = min(MAX_FILE_BYTES, {
+                "official/provenance.json": _MAX_MANIFEST,
+                "official/source_observations.jsonl": _MAX_ARCHIVE,
+            }.get(name, MAX_FILE_BYTES))
+            digest, total = sha256(), 0
+            with _file(path, limit) as stream:
+                while block := stream.read(min(1024 * 1024, limit - total + 1)):
+                    total += len(block)
+                    if total > limit:
+                        raise ValueError
+                    digest.update(block)
+            pins[name] = digest.hexdigest()
+        if "official/provenance.json" not in pins:
+            raise ValueError
+        return pins
+    except (OSError, TypeError, ValueError, RuntimeError, OverflowError):
+        raise ValueError("Cannot pin the private Award NTP/end stage inputs.") from None
+
+
+def _award_ntp_end_report(data_dir: Path) -> dict[str, Any]:
+    from tools.audit_award_ntp_contract_end_chronology import report
+
+    try:
+        return report(data_dir)
+    except (KeyError, OSError, TypeError, ValueError, RuntimeError, OverflowError):
+        raise ValueError("Cannot build the private Award NTP/end audit from this input stage.") from None
+
+
+def _publish_award_ntp_end_dashboard(
+    data_dir: Path, output: Path, shell: tuple[str, str],
+) -> tuple[dict[str, Any], Path]:
+    supplied_output = output
+    output, parent_stat = _award_ntp_end_private_output(supplied_output, data_dir)
+
+    def check_output_parent() -> None:
+        checked, _ = _award_ntp_end_private_output(supplied_output, data_dir, parent_stat)
+        if checked != output:
+            raise ValueError("The private output parent changed; use a stable destination.")
+
+    expected_pins = _award_ntp_end_input_pins(data_dir)
+    expected_report = _award_ntp_end_report(data_dir)
+
+    def check_pins(staged_data: Path) -> None:
+        if _award_ntp_end_input_pins(staged_data) != expected_pins:
+            raise ValueError("The private Award NTP/end scoring inputs changed; retry from a stable stage.")
+
+    with tempfile.TemporaryDirectory(prefix="bantay-award-ntp-end-inputs-") as work:
+        staged_data = Path(work)
+        try:
+            copy_release_data(data_dir, staged_data)
+        except (OSError, TypeError, ValueError, RuntimeError):
+            raise ValueError("Cannot stage the private Award NTP/end scoring inputs.") from None
+        check_pins(staged_data)
+        report = _award_ntp_end_report(staged_data)
+        if report != expected_report:
+            raise ValueError("The private Award NTP/end source audit changed while staging.")
+        analysis = analyze(staged_data)
+        dataset = dashboard_data(analysis, staged_data)
+        check_pins(staged_data)
+        if _AWARD_NTP_END_AUDIT in dataset:
+            raise ValueError(_AWARD_NTP_END_INJECTED)
+        dashboard = _publish_private_artifacts(
+            analysis, dataset, output, staged_data, shell, check_output_parent,
+            award_ntp_end_report=report, check_inputs=lambda: check_pins(staged_data),
+        )
+    return analysis, dashboard
+
+
 def publish(
     analysis: dict[str, Any], output: Path, data_dir: Path = ROOT / "data", *,
     dataset: dict[str, Any] | None = None,
@@ -452,14 +603,20 @@ def publish(
     """Render Bantay_Kontrata_Dashboard.html, ranked CSV tables, crosswalks, and validation.json."""
     if dataset is not None and _DPWH_RELEASE_AUDIT in dataset:
         raise ValueError("DPWH release evidence must be generated from the original and a verified release.")
+    if dataset is not None and _AWARD_NTP_END_AUDIT in dataset:
+        raise ValueError(_AWARD_NTP_END_INJECTED)
     return _publish(analysis, output, data_dir, _load_dashboard_shell(), dataset=dataset)
 
 
 def _publish(
     analysis: dict[str, Any], output: Path, data_dir: Path, shell: tuple[str, str], *,
-    dataset: dict[str, Any] | None = None,
+    dataset: dict[str, Any] | None = None, award_ntp_end_report: dict[str, Any] | None = None,
 ) -> Path:
     data = dict(dataset) if dataset is not None else dashboard_data(analysis, data_dir)
+    if _AWARD_NTP_END_AUDIT in data:
+        raise ValueError(_AWARD_NTP_END_INJECTED)
+    if award_ntp_end_report is not None:
+        data[_AWARD_NTP_END_AUDIT] = award_ntp_end_report
     # A duplicate DPWH review identity could attach notes to the wrong record.
     # Reject it before deriving an identity or touching any output artifacts.
     validate_dpwh_review_identities(data)
@@ -724,7 +881,21 @@ def publish_release(
 
 def main() -> None:
     """CLI entrypoint to rebuild all dashboard and review artifacts."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:]
+    award_ntp_end_requested = _award_ntp_end_mode(argv)
+    if award_ntp_end_requested:
+        from tools.audit_tender_closing_clocks import _Parser
+
+        parser = _Parser(description=__doc__, allow_abbrev=False)
+    else:
+        parser = argparse.ArgumentParser(description=__doc__)
+    # The new flag must be spelled in full. Register it only when selected (or
+    # for help), so existing shared-prefix abbreviations still mean what they did.
+    if award_ntp_end_requested or any(arg in ("--help", "-h") for arg in argv):
+        parser.add_argument(_AWARD_NTP_END_FLAG, action="count", default=0,
+                            help="Private same-row Award NTP/end evidence; requires explicit data and new direct output, no other audit flags")
+    else:
+        parser.set_defaults(include_award_ntp_contract_end_chronology_audit=0)
     # Retain original spellings and occurrence counts until private-mode checks;
     # outside this opt-in, argparse's original last-value-wins behavior is kept.
     parser.add_argument("--data", action="append", metavar="DATA", help="Source data directory (default: bundled data)")
@@ -780,7 +951,22 @@ def main() -> None:
         parser.error("--activate and --activate-existing require --release-root")
     dpwh_source = None
     source_args = (args.dpwh_original, args.dpwh_source_release_root, args.dpwh_source_release_id)
-    if args.include_dpwh_release_completion_chronology_audit or any(v is not None for v in source_args):
+    if args.include_award_ntp_contract_end_chronology_audit:
+        other_audit = any(value for name, value in vars(args).items()
+                          if name.startswith("include_") and name != "include_award_ntp_contract_end_chronology_audit")
+        if (args.include_award_ntp_contract_end_chronology_audit != 1 or other_audit
+                or any(v is not None for v in source_args) or args.release_root is not None
+                or args.activate or args.activate_existing is not None
+                or len(args.data or []) != 1 or len(args.output or []) != 1):
+            parser.error("Private Award NTP/end requires its flag, one --data and one new --output, without other audits or release installation/activation")
+        from dpwh_chronology_source_verifier import _local_argument
+
+        try:
+            _local_argument(args.data[0])
+            _local_argument(args.output[0])
+        except (ValueError, TypeError):
+            parser.error("Private Award NTP/end paths must be explicit local paths without parent traversal")
+    elif args.include_dpwh_release_completion_chronology_audit or any(v is not None for v in source_args):
         # Reparse only the new mode: an abbreviation must never opt into
         # including private cells. Legacy invocations retain their old parser.
         parser.allow_abbrev = False
@@ -855,7 +1041,9 @@ def main() -> None:
         print(f"{release_id} {destination}")
         return
     shell = _load_dashboard_shell()
-    if audited:
+    if args.include_award_ntp_contract_end_chronology_audit:
+        analysis, dashboard = _publish_award_ntp_end_dashboard(data_dir, output, shell)
+    elif audited:
         analysis, dashboard = _publish_audited_dashboard(
             data_dir, output, shell, clocks=args.include_tender_clock_audit,
             dates=args.include_tender_closing_date_audit, periods=args.include_award_contract_period_audit,
@@ -885,4 +1073,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyError, OSError, TypeError, ValueError, RuntimeError, OverflowError):
+        if not _award_ntp_end_mode(sys.argv[1:]):
+            raise
+        print('{"status":"error","error":"private_award_ntp_end_build_failed"}', file=sys.stderr)
+        raise SystemExit(1) from None

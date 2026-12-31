@@ -430,6 +430,13 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 #awardNtpChronologyAuditPicker{margin-bottom:12px}
 #awardNtpChronologyAuditSelect{display:block;max-width:100%}
 #awardNtpChronologyAuditDetail .evidence-list strong{white-space:pre-wrap}
+#awardNtpContractEndChronologyAudit{margin:0 0 12px;min-width:0;overflow-wrap:anywhere}
+#awardNtpContractEndChronologyAudit summary,#awardNtpContractEndChronologyAuditPrint{min-height:44px}
+#awardNtpContractEndChronologyAuditPrint{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#awardNtpContractEndChronologyAuditPicker{margin-bottom:12px}
+#awardNtpContractEndChronologyAuditSelect{display:block;min-width:0;max-width:100%;min-height:44px}
+.award-ntp-end-evidence-list{min-width:0;overflow-wrap:anywhere}
+.award-ntp-end-evidence-list strong{white-space:pre-wrap;overflow-wrap:anywhere}
 #awardContractPeriodAudit{margin:0 0 12px;overflow-wrap:anywhere}
 #awardContractPeriodAudit summary{min-height:44px}
 #awardContractPeriodAuditPicker{margin-bottom:12px}
@@ -839,6 +846,16 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
       <select id="awardNtpChronologyAuditSelect" aria-controls="awardNtpChronologyAuditDetail"></select>
     </div>
     <div id="awardNtpChronologyAuditDetail"></div>
+  </details>
+  <details class="brief-details" id="awardNtpContractEndChronologyAudit" hidden>
+    <summary>Recorded Notice to Proceed after Contract End Date</summary>
+    <p class="small">Compare two dates recorded on the same eligible Award row. Recorded Posted status and Bid reference are source context, not verified current status or linkage. No anomaly score is needed.</p>
+    <p id="awardNtpContractEndChronologyAuditStatus" aria-live="polite"></p>
+    <div id="awardNtpContractEndChronologyAuditPicker" hidden>
+      <label for="awardNtpContractEndChronologyAuditSelect">Award with a recorded Notice to Proceed after Contract End Date</label>
+      <select id="awardNtpContractEndChronologyAuditSelect" aria-controls="awardNtpContractEndChronologyAuditDetail"></select>
+    </div>
+    <div id="awardNtpContractEndChronologyAuditDetail"></div>
   </details>
   <details class="brief-details" id="awardContractPeriodAudit">
     <summary>Award contract-period audit</summary>
@@ -2593,7 +2610,7 @@ function requestSourceComparison(button, disclosure, matches, title, draw) {
 
 function initializeSourcePrintScope() {
   const workspace = id("evidence");
-  for (const disclosure of [id("tenderClockAudit"), id("tenderClosingDateAudit"), id("tenderProcurementModeAudit"), id("tenderLineItemQuantityAudit"), id("tenderLineItemBudgetAudit"), id("tenderLineItemNoticeBudgetAudit"), id("awardContractPeriodAudit"), id("awardPublicationChronologyAudit"), id("awardNtpChronologyAudit"), id("sourceAmountSyntaxAudit"), id("sourceAmountConflictAudit"), id("awardeeNameConflictAudit"), id("tenderNoticeOrderAudit"), id("awardTenderChronologyAudit"), id("awardNoticeBudgetAudit"), id("awardBidReferenceAudit"), id("awardStatusContext"), id("sourceAuditIndex")].filter(Boolean)) {
+  for (const disclosure of [id("tenderClockAudit"), id("tenderClosingDateAudit"), id("tenderProcurementModeAudit"), id("tenderLineItemQuantityAudit"), id("tenderLineItemBudgetAudit"), id("tenderLineItemNoticeBudgetAudit"), id("awardContractPeriodAudit"), id("awardPublicationChronologyAudit"), id("awardNtpChronologyAudit"), id("awardNtpContractEndChronologyAudit"), id("sourceAmountSyntaxAudit"), id("sourceAmountConflictAudit"), id("awardeeNameConflictAudit"), id("tenderNoticeOrderAudit"), id("awardTenderChronologyAudit"), id("awardNoticeBudgetAudit"), id("awardBidReferenceAudit"), id("awardStatusContext"), id("sourceAuditIndex")].filter(Boolean)) {
     const clear = () => { workspace.printIntent = null; };
     disclosure.addEventListener("focusin", clear);
     disclosure.addEventListener("change", () => workspace.cancelSourceIndexReturn?.());
@@ -2611,7 +2628,7 @@ window.addEventListener("beforeprint", () => {
   }
   const workspace = id("evidence");
   if (!workspace.hidden && selectedEvidence && workspace.printIntent === selectedEvidence &&
-      !id("tenderClockAudit").open && !id("tenderClosingDateAudit").open && !id("tenderProcurementModeAudit")?.open && !id("tenderLineItemQuantityAudit")?.open && !id("tenderLineItemBudgetAudit")?.open && !id("tenderLineItemNoticeBudgetAudit")?.open && !id("awardContractPeriodAudit")?.open && !id("awardPublicationChronologyAudit")?.open && !id("awardNtpChronologyAudit")?.open && !id("sourceAmountSyntaxAudit")?.open && !id("sourceAmountConflictAudit")?.open && !id("awardeeNameConflictAudit")?.open && !id("tenderNoticeOrderAudit")?.open && !id("awardTenderChronologyAudit")?.open && !id("awardNoticeBudgetAudit")?.open && !id("awardBidReferenceAudit")?.open && !id("awardStatusContext")?.open && !id("sourceAuditIndex")?.open) {
+      !id("tenderClockAudit").open && !id("tenderClosingDateAudit").open && !id("tenderProcurementModeAudit")?.open && !id("tenderLineItemQuantityAudit")?.open && !id("tenderLineItemBudgetAudit")?.open && !id("tenderLineItemNoticeBudgetAudit")?.open && !id("awardContractPeriodAudit")?.open && !id("awardPublicationChronologyAudit")?.open && !id("awardNtpChronologyAudit")?.open && !id("awardNtpContractEndChronologyAudit")?.open && !id("sourceAmountSyntaxAudit")?.open && !id("sourceAmountConflictAudit")?.open && !id("awardeeNameConflictAudit")?.open && !id("tenderNoticeOrderAudit")?.open && !id("awardTenderChronologyAudit")?.open && !id("awardNoticeBudgetAudit")?.open && !id("awardBidReferenceAudit")?.open && !id("awardStatusContext")?.open && !id("sourceAuditIndex")?.open) {
     drawEvidenceReport(id("printDossier"), selectedEvidence, true);
   } else {
     neutralPrint();
@@ -3211,6 +3228,7 @@ function selectTab(tab, focus = false, {skipInfrastructureRender = false} = {}) 
       id("sourceAmountConflictAudit")?.resetSourceLocators?.();
       id("awardeeNameConflictAudit")?.resetSourceLocators?.();
       id("awardNtpChronologyAudit")?.resetSourceLocators?.();
+      id("awardNtpContractEndChronologyAudit")?.resetSourceLocators?.();
       id("tenderProcurementModeAudit")?.resetSourceLocators?.();
       id("tenderLineItemQuantityAudit")?.resetSourceLocators?.();
       id("tenderLineItemBudgetAudit")?.resetSourceLocators?.();
@@ -7666,6 +7684,263 @@ function renderAwardNtpChronologyAudit() {
 }
 /* ---------- END SOURCE-ONLY AWARD NTP CHRONOLOGY AUDIT ---------- */
 
+/* ---------- SOURCE-ONLY AWARD NTP / CONTRACT END CHRONOLOGY AUDIT ---------- */
+function awardNtpContractEndGuidance() {
+  return {reviewer_check: "Locate the exact source release, original file digest and logical data-row number (header excluded). Match the raw Award reference, recorded Bid reference, literal Award Notice Status and both raw date cells. Inspect the full same-Award scope in the supplied original, signed Notice to Proceed, approved contract and dated corrections or extensions. Verify issuance and receipt separately.", limitations: "This compares recorded calendar days on decoded, header-attested source rows with literal Posted status; it does not establish the current notice status, actual issuance, receipt, effectivity, work, governing contract end date, payment, backdating, noncompliance or corruption. Archive counts, header and alias checks establish staged consistency, not independent source authentication or complete retention of the same-Award original rows. Check the exact original and its full Award scope before relying on a lead. The typed tender ID only identifies the recorded bid reference, not a verified tender linkage. Import timestamps locate an observation, not issuance or the order of contract events. Replayed source aliases add citations, not independent awards or files. Missing, non-Posted, conflicting or otherwise unassessed evidence is not clearance."};
+}
+
+function readAwardNtpContractEndChronology(report) {
+  const rec = o => o !== null && typeof o === "object" && !Array.isArray(o);
+  const exact = (o, keys) => rec(o) && Object.keys(o).length===keys.length && keys.every(k=>Object.hasOwn(o,k));
+  if (!rec(report) || report.schema_version!==1 || !Array.isArray(report.leads)) return null;
+  const reportKeys=["schema_version","status","coverage","leads"], guidance=awardNtpContractEndGuidance();
+  for (const k of ["reviewer_check","limitations"]) if (Object.hasOwn(report,k)) {
+    if (report[k]!==guidance[k]) return null;
+    reportKeys.push(k);
+  }
+  const c=report.coverage;
+  if (Object.hasOwn(report,"reason")) {
+    return exact(report,[...reportKeys,"reason"]) && report.status==="unavailable" &&
+      report.reason==="observation_archive_unavailable" && c===null && report.leads.length===0
+      ? {coverage:null,byCase:new Map(),legacy:true} : null;
+  }
+  if (!exact(report,reportKeys)) return null;
+  const counts=["source_rows","decoded_rows","legacy_rows","unusable_award_rows","header_unattested_award_rows",
+    "nonposted_award_rows","unlinked_award_rows","incomplete_date_rows","complete_date_rows","bound_awards",
+    "header_unattested_awards","nonposted_awards","ambiguous_awards","assessed_awards","unassessed_awards"];
+  if (!exact(c,counts) || !counts.every(k=>Number.isSafeInteger(c[k]) && c[k]>=0)) return null;
+  // Subtraction with a bounded remainder avoids rounding sums of malformed safe integers.
+  const partition=(total,parts)=>{
+    let remainder=total;
+    for (const part of parts) { if (part>remainder) return false; remainder-=part; }
+    return remainder===0;
+  };
+  if (!partition(c.source_rows,[c.decoded_rows,c.legacy_rows]) ||
+      !partition(c.decoded_rows,[c.unusable_award_rows,c.header_unattested_award_rows,c.nonposted_award_rows,
+        c.unlinked_award_rows,c.incomplete_date_rows,c.complete_date_rows]) ||
+      !partition(c.bound_awards,[c.assessed_awards,c.ambiguous_awards,c.unassessed_awards])) return null;
+  const boundRows=c.decoded_rows-c.unusable_award_rows;
+  if (c.bound_awards>boundRows || (c.bound_awards===0)!==(boundRows===0) ||
+      c.header_unattested_awards>c.unassessed_awards || c.header_unattested_awards>c.header_unattested_award_rows ||
+      (c.header_unattested_awards===0)!==(c.header_unattested_award_rows===0) ||
+      c.nonposted_awards>c.bound_awards-c.assessed_awards || c.nonposted_awards>c.nonposted_award_rows ||
+      (c.nonposted_awards===0)!==(c.nonposted_award_rows===0) ||
+      c.assessed_awards>c.complete_date_rows || report.leads.length>c.assessed_awards ||
+      report.status!==(c.assessed_awards ? "assessed" : "unavailable")) return null;
+
+  function isoDay(y,m,d) {
+    const year=+y, month=+m, day=+d, leap=year%4===0 && (year%100!==0 || year%400===0);
+    const last=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];
+    return year>0 && last && day>0 && day<=last ? y+"-"+m.padStart(2,"0")+"-"+d.padStart(2,"0") : null;
+  }
+  function recordedDay(raw) {
+    if (typeof raw!=="string") return null;
+    // Match the engine's local D/M/YYYY and optional clock, not browser date conversion.
+    const parts=/^[ \t]*([0-9]{1,2})\/([0-9]{1,2})\/([0-9]{4})(?:[ \t]+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?(?:[ \t]+(AM|PM))?)?[ \t]*(?![\s\S])/i.exec(raw);
+    if (!parts) return null;
+    const [,d,m,y,h,min,sec,ampm]=parts;
+    if (h!==undefined && (+min>59 || +(sec||0)>59 || (ampm ? +h<1||+h>12 : +h>23))) return null;
+    return isoDay(y,m,d);
+  }
+  function validStamp(stamp) {
+    if (stamp===null) return true;
+    const p=typeof stamp==="string" && /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,6})?(?:Z|[+-]([0-9]{2}):([0-9]{2}))(?![\s\S])/.exec(stamp);
+    return !!p && !!isoDay(p[1],p[2],p[3]) && +p[4]<24 && +p[5]<60 && +p[6]<60 && +(p[7]||0)<24 && +(p[8]||0)<60;
+  }
+  function reference(raw) {
+    // Python str.strip() whitespace, ASCII digits only. No numeric coercion.
+    return typeof raw==="string" && /^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*0*([1-9][0-9]*)[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*(?![\s\S])/u.exec(raw)?.[1];
+  }
+  const positive=s=>typeof s==="string" && /^[1-9][0-9]*(?![\s\S])/.test(s);
+  const sha=s=>typeof s==="string" && s.length===64 && !/[^a-f0-9]/.test(s);
+  const leadKeys=["case_id","award_reference","tender_case_id","bid_reference","status",
+    "notice_to_proceed_date","contract_end_date","observations"];
+  const rowKeys=["source_release","source_sha256","source_record_number","observed_at","raw_award_reference",
+    "raw_bid_reference","raw_award_notice_status","raw_notice_to_proceed_date","raw_contract_end_date"];
+  const byCase=new Map(), files=new Map();
+  let citations=0;
+  for (const lead of report.leads) {
+    if (!exact(lead,leadKeys) || lead.status!=="recorded_ntp_after_contract_end" ||
+        !positive(lead.award_reference) || !positive(lead.bid_reference) ||
+        lead.case_id!=="philgeps:award:"+lead.award_reference || byCase.has(lead.case_id) ||
+        lead.tender_case_id!=="philgeps:tender:"+lead.bid_reference ||
+        typeof lead.notice_to_proceed_date!=="string" || typeof lead.contract_end_date!=="string" ||
+        lead.notice_to_proceed_date<=lead.contract_end_date || !Array.isArray(lead.observations) ||
+        lead.observations.length===0) return null;
+    for (const row of lead.observations) {
+      if (!exact(row,rowKeys) || reference(row.raw_award_reference)!==lead.award_reference ||
+          reference(row.raw_bid_reference)!==lead.bid_reference || row.raw_award_notice_status!=="Posted" ||
+          recordedDay(row.raw_notice_to_proceed_date)!==lead.notice_to_proceed_date ||
+          recordedDay(row.raw_contract_end_date)!==lead.contract_end_date ||
+          typeof row.source_release!=="string" || !/^20[0-9]{2}Q[1-4](?![\s\S])/.test(row.source_release) ||
+          !sha(row.source_sha256) || !positive(row.source_record_number) || !validStamp(row.observed_at) ||
+          ++citations>c.complete_date_rows) return null;
+      const digest=row.source_sha256, n=row.source_record_number, release=row.source_release;
+      if (!files.has(digest)) files.set(digest,{rows:new Map(),editions:new Map()});
+      const file=files.get(digest), prior=file.rows.get(n);
+      const cells=[lead.case_id,lead.tender_case_id,row.raw_award_reference,row.raw_bid_reference,
+        row.raw_award_notice_status,row.raw_notice_to_proceed_date,row.raw_contract_end_date];
+      if (prior && cells.some((v,i)=>v!==prior[i])) return null;
+      file.rows.set(n,cells);
+      if (!file.editions.has(release)) file.editions.set(release,{rows:new Set(),stamp:row.observed_at});
+      const edition=file.editions.get(release);
+      if (edition.rows.has(n) || edition.stamp!==row.observed_at) return null;
+      edition.rows.add(n);
+    }
+    byCase.set(lead.case_id,lead);
+  }
+  // An alias contributes the same original records, not a new independent source.
+  for (const file of files.values()) for (const edition of file.editions.values())
+    if (edition.rows.size!==file.rows.size) return null;
+
+  // Necessary allocation bounds, not a per-Award reconstruction. Header-unattested
+  // Awards are unassessed; non-Posted Awards may overlap both those and ambiguous Awards.
+  const unseenAssessed=c.assessed_awards-byCase.size, freeComplete=c.complete_date_rows-citations;
+  const freeSuspect=c.nonposted_award_rows+c.unlinked_award_rows+c.incomplete_date_rows-
+    (c.unassessed_awards-c.header_unattested_awards);
+  if (freeComplete<unseenAssessed || boundRows-citations<c.bound_awards-byCase.size || freeSuspect<0 ||
+      Math.floor((freeComplete-unseenAssessed)/2)<Math.max(0,c.ambiguous_awards-freeSuspect) ||
+      (!unseenAssessed && !c.ambiguous_awards && !c.unassessed_awards && freeComplete!==0)) return null;
+  return {coverage:c,byCase,legacy:false};
+}
+
+function renderAwardNtpContractEndChronologyAudit() {
+  const prefix="awardNtpContractEndChronologyAudit", fieldKey="award_ntp_contract_end_chronology_audit";
+  const panel=id(prefix), status=id(prefix+"Status"), picker=id(prefix+"Picker");
+  const select=id(prefix+"Select"), detail=id(prefix+"Detail"), workspace=id("evidence");
+  if (!panel || !status || !picker || !select || !detail || !workspace) return;
+  const privateView=()=>typeof publicReviewDemo!=="undefined" && publicReviewDemo===false;
+  panel.resetSourceLocators?.();
+  panel.resetSourceLocators=null;
+  select.sourceIndexAuditCurrent=null;
+  select.sourceIndexRoutes=null; select.sourceIndexUnavailable=false; select.onchange=null;
+  select.replaceChildren(); detail.replaceChildren(); picker.hidden=true;
+  panel.hidden=!privateView() || !Object.hasOwn(data,fieldKey);
+  if (panel.hidden) {panel.open=false;status.textContent="";return;}
+  status.textContent="Audit unavailable: incomplete or unsupported Award chronology report.";
+  const owner=data, report=data[fieldKey], snapshot=data.snapshot_id;
+  if (typeof snapshot!=="string" || snapshot.length!==64 || /[^a-f0-9]/.test(snapshot)) return;
+  const checked=readAwardNtpContractEndChronology(report);
+  if (!checked) return;
+  const seal=JSON.stringify(report);
+  const reportCurrent=()=>{
+    try {
+      return privateView() && !panel.hidden && data===owner && data.snapshot_id===snapshot &&
+        data[fieldKey]===report && JSON.stringify(report)===seal;
+    } catch {return false;}
+  };
+  select.sourceIndexAuditCurrent=reportCurrent;
+  if (checked.legacy) {
+    select.sourceIndexUnavailable=true;
+    status.textContent="Audit unavailable: the decoded source archive was unavailable.";
+    return;
+  }
+  const {coverage:c,byCase}=checked;
+  const scope="Unique Awards assessed: "+c.assessed_awards+" of "+c.bound_awards+" bound. Ambiguous: "+
+    c.ambiguous_awards+". Unassessed: "+c.unassessed_awards+", including "+c.header_unattested_awards+
+    " with unattested source headings. Non-Posted context: "+c.nonposted_awards+
+    " Awards (may overlap withheld categories). Missing or unusable evidence does not clear an Award.";
+  if (report.status==="unavailable") {
+    select.sourceIndexUnavailable=true;
+    status.textContent="Audit unavailable: no Award had a consistent eligible same-row pair to assess. "+scope;
+    return;
+  }
+  status.textContent=(byCase.size ? "Awards with a recorded Notice to Proceed after Contract End Date: "+byCase.size+". "
+    : "No recorded Notice to Proceed after Contract End Date among the assessed Awards. ")+scope;
+  const routes=Array.from(byCase.keys(),caseId=>({caseId,value:caseId,qualifier:""}));
+  select.sourceIndexRoutes=routes;
+  if (!byCase.size) return;
+  const routeSeal=JSON.stringify(routes), guidance=awardNtpContractEndGuidance();
+  picker.hidden=false; option(select,"Choose an award","");
+  for (const lead of byCase.values()) option(select,"Award "+lead.award_reference,lead.case_id);
+  const title="Recorded Notice to Proceed after Contract End Date";
+  let generation=0;
+
+  function drawSelected(target,lead,printButton=null) {
+    const caseText="Award "+lead.award_reference+" | Case ID: "+lead.case_id;
+    const caption=node("p"), caseLabel=node("span",caseText);
+    caption.append(caseLabel);
+    target.append(node("h3",title),caption);
+    const captionLine=node("p","Recorded Bid reference: "+lead.bid_reference+" ("+lead.tender_case_id+
+      "). This identifies the recorded reference, not a verified Tender linkage.");
+    target.append(captionLine);
+    if (printButton) target.append(node("p","Snapshot: "+snapshot,"source-comparison-id"),printButton);
+    const daysLine=node("p","Recorded local calendar days: Notice to Proceed Date "+lead.notice_to_proceed_date+
+      "; Contract End Date "+lead.contract_end_date+". This is a source discrepancy to check, not an assessed violation.");
+    target.append(daysLine);
+    const list=node("ol","","evidence-list award-ntp-end-evidence-list"), visibleRows=[];
+    for (const row of lead.observations) {
+      const item=node("li"), lines=[];
+      function line(tag,value,cls="") {
+        const el=node(tag,"",cls);
+        el.textContent=value; // Preserve decoded literal cells; generic node labels decode entities.
+        item.append(el); lines.push([el,value]);
+      }
+      for (const [label,key] of [["Award Reference (raw cell)","raw_award_reference"],
+        ["Bid Reference (raw cell)","raw_bid_reference"],["Award Notice Status (raw cell)","raw_award_notice_status"],
+        ["Notice to Proceed Date (raw cell)","raw_notice_to_proceed_date"],["Contract End Date (raw cell)","raw_contract_end_date"]]) {
+        line("p",label); line("strong",row[key]);
+      }
+      line("p","Edition "+row.source_release+" | Logical CSV data row "+row.source_record_number+" (header excluded)","small");
+      line("p","Source SHA-256: "+row.source_sha256,"small");
+      line("p",row.observed_at===null?"Import time not recorded.":"Imported: "+row.observed_at,"small");
+      list.append(item); visibleRows.push({item,lines});
+    }
+    target.append(list,node("p",guidance.reviewer_check),node("p",guidance.limitations,"small"));
+    if (!printButton) return null;
+    // Bind the exact caption span, not its parent text: source index may append a Back link.
+    const children=Array.from(target.children);
+    const fixed=children.filter(el=>el!==caption && el!==list).map(el=>[el,el.textContent]);
+    return () => target===detail && detail.contains(printButton) && !detail.hidden &&
+      children.length===target.children.length && children.every((el,i)=>target.children[i]===el && !el.hidden) &&
+      caption.parentElement===detail && caseLabel.parentElement===caption && !caseLabel.hidden && caseLabel.textContent===caseText &&
+      fixed.every(([el,text])=>el.textContent===text) && list.parentElement===detail &&
+      list.children.length===visibleRows.length && visibleRows.every(({item,lines},i)=>
+        list.children[i]===item && !item.hidden && item.children.length===lines.length &&
+        lines.every(([el,value],j)=>item.children[j]===el && !el.hidden && el.textContent===value));
+  }
+
+  select.onchange=()=>{
+    const epoch=++generation, change=select.onchange;
+    workspace.printIntent=null;
+    detail.replaceChildren();
+    const key=select.value, lead=byCase.get(key), route=routes.find(r=>r.caseId===key);
+    if (!lead || !route) return;
+    const label="Award "+lead.award_reference;
+    const options=()=>Array.from(select.options || select.children).filter(opt=>opt.value===key);
+    const selectedOption=options()[0];
+    const selected=()=>{
+      try {
+        return generation===epoch && select.onchange===change && select.sourceIndexAuditCurrent===reportCurrent && reportCurrent() &&
+          !picker.hidden && !workspace.hidden && !select.hidden && !select.disabled && select.value===key &&
+          !!selectedOption && options().length===1 && options()[0]===selectedOption &&
+          selectedOption.textContent===label && select.sourceIndexRoutes===routes &&
+          routes.includes(route) && route.caseId===key && route.value===key && route.qualifier==="" &&
+          JSON.stringify(routes)===routeSeal;
+      } catch { return false; }
+    };
+    if (!selected()) return;
+    const button=node("button","Print / Save source comparison","minor");
+    button.type="button"; button.id=prefix+"Print";
+    const displayed=drawSelected(detail,lead,button);
+    const current=()=>{
+      try {
+        return selected() && panel.open && panel.contains(picker) && picker.contains(select) && panel.contains(detail) &&
+          button.isConnected && !button.hidden && !button.disabled && button.parentElement===detail &&
+          button.type==="button" && button.textContent==="Print / Save source comparison" &&
+          !button.closest?.("[hidden]") && displayed();
+      } catch {return false;}
+    };
+    button.onclick=()=>requestSourceComparison(button,panel,current,title,target=>drawSelected(target,lead));
+  };
+  // Existing evidence-scope reset hooks invalidate the selection on collapse,
+  // source index return, or tab-away; no stale case can print after re-entering.
+  panel.resetSourceLocators=()=>{
+    ++generation; workspace.printIntent=null; select.value=""; detail.replaceChildren();
+  };
+}
+/* ---------- END SOURCE-ONLY AWARD NTP / CONTRACT END CHRONOLOGY AUDIT ---------- */
+
 /* ---------- SOURCE-ONLY AWARD CONTRACT-PERIOD AUDIT ---------- */
 function renderAwardContractPeriodAudit() {
   const prefix = "awardContractPeriodAudit";
@@ -9363,11 +9638,20 @@ function renderSourceAuditIndex() {
     ["awardNoticeBudgetAudit","award_notice_budget_audit","Award versus notice budget","award"],
     ["awardBidReferenceAudit","award_bid_reference_audit","Conflicting tender references","award"]
   ];
+  if (Object.hasOwn(data,"award_ntp_contract_end_chronology_audit")) {
+    sources.splice(sources.findIndex(s=>s[0]==="awardNtpChronologyAudit")+1,0,
+      ["awardNtpContractEndChronologyAudit","award_ntp_contract_end_chronology_audit",
+        "Recorded Notice to Proceed after Contract End Date","award"]);
+  }
   const cases = new Map(), invalid = [], unavailable = [];
   let assessed = 0, absent = 0, leads = 0;
   for (const [name, key, label, kind] of sources) {
     if (!Object.prototype.hasOwnProperty.call(data, key)) { absent++; continue; }
     const source = id(name + "Select"), routes = source?.sourceIndexRoutes;
+    if (name==="awardNtpContractEndChronologyAudit" && source?.sourceIndexAuditCurrent?.()!==true) {
+      invalid.push(label);
+      continue;
+    }
     if (!Array.isArray(routes)) {
       (source?.sourceIndexUnavailable ? unavailable : invalid).push(label);
       continue;
@@ -9436,6 +9720,7 @@ function renderSourceAuditIndex() {
         const destination = id(name), sourcePicker = id(name + "Picker"), sourceDetail = id(name + "Detail");
         const indexChange = select.onchange;
         const sameRoute = () => data[key] === report && data.snapshot_id === snapshot &&
+          (name!=="awardNtpContractEndChronologyAudit" || source.sourceIndexAuditCurrent?.()===true) &&
           source.sourceIndexRoutes === routes && source.onchange === change && routes.includes(route) &&
           route.caseId === caseId && route.value === value && route.qualifier === qualifier &&
           !sourcePicker.hidden && Array.from(source.options || source.children).some(opt => opt.value === value);
@@ -9559,6 +9844,7 @@ renderTenderLineItemNoticeBudgetAudit();
 renderTenderProcurementModeAudit();
 renderAwardPublicationChronologyAudit();
 renderAwardNtpChronologyAudit();
+renderAwardNtpContractEndChronologyAudit();
 renderAwardeeNameConflictAudit();
 renderSourceAmountConflictAudit();
 renderSourceAmountSyntaxAudit();
