@@ -437,6 +437,9 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 #awardNtpContractEndChronologyAuditSelect{display:block;min-width:0;max-width:100%;min-height:44px}
 .award-ntp-end-evidence-list{min-width:0;overflow-wrap:anywhere}
 .award-ntp-end-evidence-list strong{white-space:pre-wrap;overflow-wrap:anywhere}
+#awardNtpContractEndChronologyAuditDetail .source-locator-save{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#awardNtpContractEndChronologyAuditDetail .source-locator-output label{display:block}
+#awardNtpContractEndChronologyAuditDetail .source-locator-json{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:4px;font:inherit;font-family:monospace;resize:vertical}
 #awardContractPeriodAudit{margin:0 0 12px;overflow-wrap:anywhere}
 #awardContractPeriodAudit summary{min-height:44px}
 #awardContractPeriodAuditPicker{margin-bottom:12px}
@@ -7822,11 +7825,15 @@ function renderAwardNtpContractEndChronologyAudit() {
   if (typeof snapshot!=="string" || snapshot.length!==64 || /[^a-f0-9]/.test(snapshot)) return;
   const checked=readAwardNtpContractEndChronology(report);
   if (!checked) return;
-  const seal=JSON.stringify(report);
+  const seal=JSON.stringify(report), acceptedCoverage=report.coverage, acceptedLeads=report.leads;
+  const acceptedRows=acceptedLeads.map(lead=>({lead,observations:lead.observations,rows:lead.observations.slice()}));
   const reportCurrent=()=>{
     try {
       return privateView() && !panel.hidden && data===owner && data.snapshot_id===snapshot &&
-        data[fieldKey]===report && JSON.stringify(report)===seal;
+        data[fieldKey]===report && report.coverage===acceptedCoverage && report.leads===acceptedLeads &&
+        acceptedLeads.length===acceptedRows.length && acceptedRows.every(({lead,observations,rows},i)=>
+          acceptedLeads[i]===lead && lead.observations===observations && observations.length===rows.length &&
+          rows.every((row,j)=>observations[j]===row)) && JSON.stringify(report)===seal;
     } catch {return false;}
   };
   select.sourceIndexAuditCurrent=reportCurrent;
@@ -7854,9 +7861,9 @@ function renderAwardNtpContractEndChronologyAudit() {
   picker.hidden=false; option(select,"Choose an award","");
   for (const lead of byCase.values()) option(select,"Award "+lead.award_reference,lead.case_id);
   const title="Recorded Notice to Proceed after Contract End Date";
-  let generation=0;
+  let generation=0, revokeCurrentLocators=()=>{};
 
-  function drawSelected(target,lead,printButton=null) {
+  function drawSelected(target,lead,printButton=null,selectionCurrent=null,invalidateSelection=null) {
     const caseText="Award "+lead.award_reference+" | Case ID: "+lead.case_id;
     const caption=node("p"), caseLabel=node("span",caseText);
     caption.append(caseLabel);
@@ -7868,8 +7875,25 @@ function renderAwardNtpContractEndChronologyAudit() {
     const daysLine=node("p","Recorded local calendar days: Notice to Proceed Date "+lead.notice_to_proceed_date+
       "; Contract End Date "+lead.contract_end_date+". This is a source discrepancy to check, not an assessed violation.");
     target.append(daysLine);
-    const list=node("ol","","evidence-list award-ntp-end-evidence-list"), visibleRows=[];
-    for (const row of lead.observations) {
+    const allowLocators=!!printButton && typeof selectionCurrent==="function" &&
+      typeof addLocalSourceLocatorControl==="function";
+    if (allowLocators) target.append(node("p","Save a metadata-only locator for the exact Award and source row you want to verify. It identifies the case and is not anonymous; it does not include literal source cells, titles or saved review notes. Replay requires the matching staged evidence and original file. A match checks the five cells and the retained same-Award context in that supplied original, not other files or source authenticity.","small"));
+    const list=node("ol","","evidence-list award-ntp-end-evidence-list"), visibleRows=[], controls=[];
+    let revoked=false, displayed=()=>false;
+    const revoke=()=>{
+      revoked=true;
+      // Clear even detached controls: old callbacks must never expose a prior selection's fallback.
+      for (const {save,output} of controls) {
+        output.replaceChildren();
+        save.disabled=true;
+      }
+    };
+    const stale=()=>{
+      revoke();
+      invalidateSelection?.();
+      return false;
+    };
+    for (const [index,row] of lead.observations.entries()) {
       const item=node("li"), lines=[];
       function line(tag,value,cls="") {
         const el=node(tag,"",cls);
@@ -7884,28 +7908,70 @@ function renderAwardNtpContractEndChronologyAudit() {
       line("p","Edition "+row.source_release+" | Logical CSV data row "+row.source_record_number+" (header excluded)","small");
       line("p","Source SHA-256: "+row.source_sha256,"small");
       line("p",row.observed_at===null?"Import time not recorded.":"Imported: "+row.observed_at,"small");
-      list.append(item); visibleRows.push({item,lines});
+      let control=null;
+      if (allowLocators) {
+        const locator={schema_version:1,source_system:"philgeps_quarterly",audit:fieldKey,
+          selection_key:lead.case_id,case_id:lead.case_id,source_release:row.source_release,
+          source_sha256:row.source_sha256,source_record_number:row.source_record_number,
+          fields:["award_reference","bid_reference","award_notice_status","notice_to_proceed_date","contract_end_date"],
+          dashboard_snapshot_id:snapshot};
+        const context="Award "+lead.award_reference+" Notice to Proceed / Contract End Date, edition "+
+          row.source_release+", logical row "+row.source_record_number+", file "+row.source_sha256;
+        const accessibleName="Save source locator for "+context;
+        const filename="bantay-award-ntp-end-"+row.source_release+"-"+row.source_sha256+
+          (row.source_record_number.length<=32 ? "-row-"+row.source_record_number : "")+".json";
+        const current=save=>{
+          try {
+            const exact=!revoked && !!control && save===control.save && save.isConnected && !save.hidden &&
+              !save.disabled && save.parentElement===item && !save.closest?.("[hidden]") &&
+              report.leads.includes(lead) && lead.observations[index]===row && selectionCurrent() && displayed();
+            return exact || stale();
+          } catch {return stale();}
+        };
+        addLocalSourceLocatorControl(item,locator,accessibleName,filename,current,
+          "Locator JSON (read-only) for "+context,true);
+        // Over-limit locators have a static size message instead of a button and output.
+        if (item.children.length===lines.length+2) {
+          control={save:item.children[lines.length],output:item.children[lines.length+1],accessibleName};
+          controls.push(control);
+        }
+      }
+      list.append(item);
+      const rowChildren=Array.from(item.children);
+      const staticExtra=control ? [] : rowChildren.slice(lines.length).map(el=>[el,el.textContent]);
+      visibleRows.push({item,lines,rowChildren,staticExtra,control});
     }
     target.append(list,node("p",guidance.reviewer_check),node("p",guidance.limitations,"small"));
     if (!printButton) return null;
     // Bind the exact caption span, not its parent text: source index may append a Back link.
     const children=Array.from(target.children);
     const fixed=children.filter(el=>el!==caption && el!==list).map(el=>[el,el.textContent]);
-    return () => target===detail && detail.contains(printButton) && !detail.hidden &&
+    displayed=()=>!revoked && target===detail && detail.contains(printButton) && !detail.hidden &&
       children.length===target.children.length && children.every((el,i)=>target.children[i]===el && !el.hidden) &&
       caption.parentElement===detail && caseLabel.parentElement===caption && !caseLabel.hidden && caseLabel.textContent===caseText &&
       fixed.every(([el,text])=>el.textContent===text) && list.parentElement===detail &&
-      list.children.length===visibleRows.length && visibleRows.every(({item,lines},i)=>
-        list.children[i]===item && !item.hidden && item.children.length===lines.length &&
-        lines.every(([el,value],j)=>item.children[j]===el && !el.hidden && el.textContent===value));
+      list.children.length===visibleRows.length && visibleRows.every(({item,lines,rowChildren,staticExtra,control},i)=>
+        list.children[i]===item && item.parentElement===list && !item.hidden && item.children.length===rowChildren.length &&
+        rowChildren.every((el,j)=>item.children[j]===el && el.parentElement===item && !el.hidden) &&
+        lines.every(([el,value],j)=>item.children[j]===el && el.textContent===value) &&
+        staticExtra.every(([el,value])=>el.textContent===value) &&
+        (!control || (control.save.isConnected && !control.save.disabled && control.save.type==="button" &&
+          control.save.textContent==="Save source locator" && control.save.getAttribute("aria-label")===control.accessibleName &&
+          item.children[lines.length]===control.save && item.children[lines.length+1]===control.output)));
+    // The fallback's contents may change after a valid Save. Raw cells and
+    // control identities stay bound, while an explicit print renders a fresh
+    // source-only brief without the screen-only locator controls.
+    return {displayed,revoke};
   }
 
   select.onchange=()=>{
+    revokeCurrentLocators(); revokeCurrentLocators=()=>{};
     const epoch=++generation, change=select.onchange;
     workspace.printIntent=null;
     detail.replaceChildren();
     const key=select.value, lead=byCase.get(key), route=routes.find(r=>r.caseId===key);
-    if (!lead || !route) return;
+    if (!lead || !route || !reportCurrent()) return;
+    const leadList=report.leads, observations=lead.observations, selectedRows=observations.slice();
     const label="Award "+lead.award_reference;
     const options=()=>Array.from(select.options || select.children).filter(opt=>opt.value===key);
     const selectedOption=options()[0];
@@ -7916,26 +7982,37 @@ function renderAwardNtpContractEndChronologyAudit() {
           !!selectedOption && options().length===1 && options()[0]===selectedOption &&
           selectedOption.textContent===label && select.sourceIndexRoutes===routes &&
           routes.includes(route) && route.caseId===key && route.value===key && route.qualifier==="" &&
+          report.leads===leadList && leadList.includes(lead) && lead.observations===observations &&
+          observations.length===selectedRows.length && selectedRows.every((row,i)=>observations[i]===row) &&
           JSON.stringify(routes)===routeSeal;
       } catch { return false; }
     };
     if (!selected()) return;
     const button=node("button","Print / Save source comparison","minor");
     button.type="button"; button.id=prefix+"Print";
-    const displayed=drawSelected(detail,lead,button);
-    const current=()=>{
+    let current=()=>false;
+    const invalidate=()=>{
+      if (generation===epoch) {
+        ++generation; workspace.printIntent=null;
+      }
+    };
+    const rendered=drawSelected(detail,lead,button,()=>current(),invalidate);
+    revokeCurrentLocators=rendered.revoke;
+    current=()=>{
+      let exact=false;
       try {
-        return selected() && panel.open && panel.contains(picker) && picker.contains(select) && panel.contains(detail) &&
+        exact=selected() && panel.open && panel.contains(picker) && picker.contains(select) && panel.contains(detail) &&
           button.isConnected && !button.hidden && !button.disabled && button.parentElement===detail &&
           button.type==="button" && button.textContent==="Print / Save source comparison" &&
-          !button.closest?.("[hidden]") && displayed();
-      } catch {return false;}
+          !button.closest?.("[hidden]") && rendered.displayed();
+      } catch { /* A damaged or detached view is stale. */ }
+      if (!exact) {rendered.revoke();invalidate();}
+      return exact;
     };
     button.onclick=()=>requestSourceComparison(button,panel,current,title,target=>drawSelected(target,lead));
   };
-  // Existing evidence-scope reset hooks invalidate the selection on collapse,
-  // source index return, or tab-away; no stale case can print after re-entering.
   panel.resetSourceLocators=()=>{
+    revokeCurrentLocators(); revokeCurrentLocators=()=>{};
     ++generation; workspace.printIntent=null; select.value=""; detail.replaceChildren();
   };
 }

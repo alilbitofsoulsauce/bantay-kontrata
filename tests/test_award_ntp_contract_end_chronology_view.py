@@ -51,7 +51,12 @@ function detail(w,l,printing=false){
  assert(s.includes(l.notice_to_proceed_date)&&s.includes(l.contract_end_date));
  assert.match(s,/signed Notice to Proceed/i);assert.match(s,/approved contract/i);assert.match(s,/header excluded/i);
  assert.match(s,/full (?:same[- ]Award|Award) scope/i);assert.match(s,/issuance and receipt separately/i);
- assert(!controls(n).length,"no invented external source, source locator or worksheet");
+ const saveControls=all(n).filter(e=>e.classList.contains("source-locator-save"));
+ assert.equal(saveControls.length,printing?0:l.observations.length,"one explicit Save per screen citation, none in print");
+ assert(!all(n).some(e=>e.tag==="textarea"||
+     (e.tag==="a"&&(/^https?:/i.test(e.href||e.getAttribute("href")||"")||e.getAttribute("download")!=null))),
+     "no invented external source, download anchor or fallback before activation");
+ if(printing)assert(!controls(n).length,"print never includes locator or worksheet controls");
  if(printing){assert(!s.includes("Back to source audit case"));assert(!all(n).some(e=>e.tag==="button"));}
  const rows=all(n).filter(e=>e.tag==="li");assert.equal(rows.length,l.observations.length);
  const keys=[
