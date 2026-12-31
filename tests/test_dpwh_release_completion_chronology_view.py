@@ -198,20 +198,54 @@ for(const [i,change] of mutations.entries()){
 
     def test_dpwh_binding_does_not_borrow_project_identity_from_other_records(self):
         self.js(r"""
-for(const edit of [
- ps=>{ps.at(-1).dpwh_contract_id=7;},     // Different type, same digits
- ps=>{ps.at(-1).dpwh_contract_id="7";},   // Duplicate DPWH ID
- ps=>{ps.at(-1).dpwh_contract_id="ABSENT";},  // Award and Tender still have "007"
- ps=>{ps.at(-1).title=ps.at(-1).title.replace("&amp;","&");},  // different original cell
+for(const [reason,edit] of [
+ ["numeric",ps=>{ps.at(-1).dpwh_contract_id=7;}],     // Different type, same digits
+ ["duplicate",ps=>{ps.at(-1).dpwh_contract_id="7";}],   // Duplicate DPWH ID
+ ["absent",ps=>{ps.at(-1).dpwh_contract_id="ABSENT";}],  // Award and Tender still have "007"
+ ["literal",ps=>{ps.at(-1).title=ps.at(-1).title.replace("&amp;","&");}],  // different original cell
 ]){
  const data=clone(valid);edit(data.projects);
  assert.equal(data.award.records[0].record_id,"007");assert.equal(data.tender.records[0].bid_reference,"007");
  const w=world(data);assert(w.id(D+"Only").disabled);assert.match(text(w.id(D+"Status")),/unavailable/i);
- assertNoLeak(w.inspector(),valid[F]);w.print();assertNoLeak(w.before(),valid[F]);w.after();
+ assertNoLeak(w.inspector(),valid[F]);
+ if(reason==="duplicate"){
+   // An invalid duplicate identity now withholds the ordinary DPWH queue as
+   // well, so there is no selected-case printer. Ambient print stays neutral.
+   assert.deepEqual(w.options(),[]);
+   assert(!all(w.inspector()).some(e=>e.tag==="button"&&e.textContent==="Print"));
+ }else{w.print();}
+ assertNoLeak(w.before(),valid[F]);w.after();
 }
 const w=world(valid), zero=clone(fixtures.zero);
 zero[F].coverage.duplicate_rows++;zero[F].coverage.source_rows++;
 assert.equal(w.run("readDpwhChronology("+JSON.stringify(zero[F])+","+JSON.stringify(zero.projects)+")"),null);
+""")
+
+    def test_legacy_fallback_with_copied_modern_report_has_no_actionable_chronology_evidence(self):
+        self.js(r"""
+for(const explicitEmpty of [false,true]){
+ const data=clone(valid),legacy=data.projects;
+ data.dpwh={...data.dpwh,records:legacy};
+ if(explicitEmpty)data.projects=[];else delete data.projects;
+ const w=world(data);
+ assert.equal(w.run("dpwhChronologyView()"),null,"present report is unavailable without its modern projection");
+ assert(w.id(D+"Only").disabled);assert(!w.id(D+"Only").checked);
+ assert.match(text(w.id(D+"Status")),/unavailable/i);
+ assert.deepEqual(w.options().sort(),legacy.map(r=>r.dpwh_contract_id).sort());
+ // A programmatic or stale checked value cannot turn the unavailable report
+ // into an active queue filter. All ordinary legacy projects remain usable.
+ w.only(true);assert(w.id(D+"Only").disabled);assert(!w.id(D+"Only").checked);
+ assert.deepEqual(w.options().sort(),legacy.map(r=>r.dpwh_contract_id).sort());
+ assert.doesNotMatch(text(w.id("dpwhTable")),/Recorded end before start/i);
+ const noLocator=el=>assert(!all(el).some(n=>
+    String(n.className||"").split(/\s+/).includes("source-locator-save")||
+    /Save source locator/i.test(n.textContent||"")),"no private source locator");
+ for(const row of legacy){
+   w.choose(row.dpwh_contract_id);
+   assertNoLeak(w.inspector(),valid[F]);noLocator(w.inspector());
+   w.print();const printed=w.before();assertNoLeak(printed,valid[F]);noLocator(printed);w.after();
+ }
+}
 """)
 
     def test_print_does_not_reuse_a_previous_or_hidden_case(self):

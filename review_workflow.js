@@ -20,14 +20,17 @@ const reviewDate = new Intl.DateTimeFormat("en-PH",{
 const reviewKey = (kind,d) => kind + ":" + d[reviewViews[kind].key];
 const sameReview = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const recordsForReviewKind = kind => {
+  // Use the same authoritative DPWH representation as the queue and map.
+  // A standalone fragment without its shared selector cannot register projects.
+  if (kind === "dpwh") return typeof dpwhReviewRecords === "function" ? dpwhReviewRecords(data) : [];
   const view = reviewViews[kind];
   if (typeof view?.records === "function") return view.records();
-  if (kind === "dpwh") return data.projects || data.dpwh?.records || [];
   return data[kind]?.records || [];
 };
 const reviewRecords = new Map(Object.keys(reviewViews).flatMap(kind =>
   recordsForReviewKind(kind)
-    .filter(d => d && typeof d[reviewViews[kind].key] === "string" && d[reviewViews[kind].key].trim())
+    .filter(d => d && (kind === "dpwh" ? usableDpwhReviewId(d[reviewViews[kind].key])
+      : typeof d[reviewViews[kind].key] === "string" && d[reviewViews[kind].key].trim()))
     .map(d => [reviewKey(kind,d),{kind,d}])
 ));
 let reviewStore = null;
@@ -78,7 +81,7 @@ function isDpwhReviewEnabled() {
   const counts = serverHealth.counts;
   if (counts && typeof counts.review_keys === "number") {
     const baseCount = data.award.records.length + data.tender.records.length;
-    if (counts.review_keys === baseCount && (data.projects || []).length > 0) return false;
+    if (counts.review_keys === baseCount && recordsForReviewKind("dpwh").length > 0) return false;
   }
   return true;
 }
@@ -282,7 +285,12 @@ function setReviewDraft(key,draft) {
 }
 
 function hasCaseReview(kind,d) {
-  return (kind !== "dpwh" || isDpwhReviewEnabled()) && reviewRecords.has(reviewKey(kind,d));
+  if (kind !== "dpwh") return reviewRecords.has(reviewKey(kind,d));
+  if (typeof usableDpwhReviewId !== "function" || !usableDpwhReviewId(d?.dpwh_contract_id) ||
+      typeof dpwhReviewRecords !== "function" || !dpwhReviewRecords(data).includes(d) || !isDpwhReviewEnabled()) return false;
+  const record = reviewRecords.get(reviewKey(kind,d));
+  // The identity must point to the actual selected row, not a coerced ID.
+  return record?.d === d || record === d;
 }
 
 function drawCaseReview(container,kind,d) {

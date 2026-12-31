@@ -24,8 +24,8 @@ from flask import Flask, Response, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from release_bundle import (
-    DASHBOARD_PATH, active_release, case_fingerprints, is_digest, json_bytes, model_inputs,
-    validate_dpwh_review_identities,
+    DASHBOARD_PATH, active_release, case_fingerprints, dpwh_review_records,
+    is_digest, json_bytes, model_inputs, validate_dpwh_review_identities,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -253,15 +253,9 @@ def resolve_config(
 
 
 def _extract_dpwh_keys(data: dict[str, Any], keys: set[str]) -> int:
-    """Register optional DPWH contract review keys from projects or dpwh sections."""
+    """Register review keys from the same authoritative DPWH list as the case index."""
     dpwh_ids: set[str] = set()
-    candidates: list[Any] = []
-    if isinstance(data.get("projects"), list):
-        candidates.extend(data["projects"])
-    dpwh_section = data.get("dpwh")
-    if isinstance(dpwh_section, dict) and isinstance(dpwh_section.get("records"), list):
-        candidates.extend(dpwh_section["records"])
-    for proj in candidates:
+    for proj in dpwh_review_records(data):
         if isinstance(proj, dict):
             contract_id = proj.get("dpwh_contract_id")
             if isinstance(contract_id, str) and contract_id.strip():
@@ -300,12 +294,13 @@ def load_dashboard_snapshot(path: Path) -> DashboardSnapshot:
                 if not isinstance(value, str) or not value.strip() or f"{kind}:{value}" in keys:
                     raise ValueError(f"the dashboard contains an invalid or duplicate {kind} ID")
                 keys.add(f"{kind}:{value}")
-        # Do not collapse duplicate DPWH presentation rows onto one writable review key.
-        # Validate both supported lists independently, even when one is not the primary view.
+        # Refuse ambiguous IDs or legacy-only orphan review keys before opening the store.
+        # Modern/legacy overlap is valid only when the authoritative case index can bind it.
         try:
             validate_dpwh_review_identities(data)
-        except ValueError:
-            raise RuntimeError("DPWH contract IDs must be unique within each dashboard record list.") from None
+        except ValueError as error:
+            # The shared validator has fixed, record-independent rejection messages.
+            raise RuntimeError(str(error)) from None
         dpwh_count = _extract_dpwh_keys(data, keys)
         counts = {
             "awards": len(data["award"]["records"]),

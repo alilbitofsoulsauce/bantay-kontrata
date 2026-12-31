@@ -1515,13 +1515,14 @@ function dpwhRecordHasExplanation(record, model) {
 const dpwhModel = readDpwhModel(data);
 const dpwhScoreAvailable = record => dpwhRecordHasScore(record, dpwhModel);
 const dpwhExplanationAvailable = record => dpwhRecordHasExplanation(record, dpwhModel);
-const dpwhHasScores = (data.projects || []).some(dpwhScoreAvailable);
-const dpwhAllScored = dpwhHasScores && (data.projects || []).every(dpwhScoreAvailable);
+const dpwhInitialRows = dpwhReviewRecords(data);
+const dpwhHasScores = dpwhInitialRows.some(dpwhScoreAvailable);
+const dpwhAllScored = dpwhHasScores && dpwhInitialRows === dpwhSelectedRecordList(data) && dpwhInitialRows.every(dpwhScoreAvailable);
 
 const recordMaps = {
   award:new Map(data.award.records.map(d => [d.record_id, d])),
   tender:new Map(data.tender.records.map(d => [d.bid_reference, d])),
-  dpwh:new Map((data.projects || []).map(d => [d.dpwh_contract_id, d]))
+  dpwh:new Map(dpwhInitialRows.map(d => [d.dpwh_contract_id, d]))
 };
 
 const solicitationKey = d => clean(d.solicitation_number).trim();
@@ -1708,7 +1709,7 @@ function getNearestPeers(kind, d, {live = false} = {}) {
     const resolved = d.peer_ids.map(pid => map.get(pid)).filter(Boolean);
     if (resolved.length) return {records:resolved.slice(0, 4), source:"snapshot"};
   }
-  const pool = kind === "dpwh" ? (data.projects || []) : (data[kind]?.records || []);
+  const pool = kind === "dpwh" ? dpwhReviewRecords(data) : (data[kind]?.records || []);
   const keyField = kind === "award" ? "record_id" : kind === "tender" ? "bid_reference" : "dpwh_contract_id";
   const sameGroup = pool.filter(row => {
     if (row[keyField] === d[keyField]) return false;
@@ -3516,7 +3517,7 @@ const reviewViews = {
   },
   dpwh:{
     state:projectState, filter:projectFilter, key:"dpwh_contract_id", inspector:"dpwhInspector", verb:"projects", tabId:"infrastructure-tab",
-    records:() => data.projects || [],
+    records:() => dpwhReviewRecords(data),
     title:d => d.title || d.dpwh_contract_id || "Untitled DPWH project",
     secondary:d => d.dpwh_contract_id + " · " + (d.barangay || "Unmapped"),
     compact:d => money.format(d.contract_cost_php || d.abc_php || 0),
@@ -4852,7 +4853,7 @@ async function renderSurfaceExplorer() {
     ctx.restore();
   }
 
-  const rows = kind === "dpwh" ? (data.projects || []).filter(dpwhExplanationAvailable) : model.records;
+  const rows = kind === "dpwh" ? dpwhReviewRecords(data).filter(dpwhExplanationAvailable) : model.records;
   const keyField = kind === "award" ? "record_id" : kind === "tender" ? "bid_reference" : "dpwh_contract_id";
   if (!labState.selectedId || !rows.some(r => r[keyField] === labState.selectedId)) {
     labState.selectedId = (rows.find(r => r.review) || rows[0])?.[keyField] || null;
@@ -4975,12 +4976,12 @@ function renderGlobalImportance(kind) {
   id("globalImpTender").setAttribute("aria-pressed", String(kind === "tender"));
   id("globalImpDpwh").setAttribute("aria-pressed", String(kind === "dpwh"));
 
-  if (kind === "dpwh" && (!dpwhAllScored || !(data.projects || []).every(dpwhExplanationAvailable))) {
+  if (kind === "dpwh" && (!dpwhAllScored || !dpwhReviewRecords(data).every(dpwhExplanationAvailable))) {
     id("globalImpChart").replaceChildren(node("p", "Complete computed infrastructure explanations are not available in this snapshot.", "case-note"));
     return;
   }
   const model = modelForKind(kind);
-  const rows = kind === "dpwh" ? (data.projects || []) : model.records;
+  const rows = kind === "dpwh" ? dpwhReviewRecords(data) : model.records;
   const n = Math.max(rows.length, 1);
 
   const gx = model.global_xai || {};
@@ -5372,11 +5373,8 @@ function projectFilter(precheckedChronology) {
   const area = id("dpwhBarangay").value;
   const costAboveAbcOnly = data.dpwh?.recorded_cost_check_available === true && id("dpwhCostAboveAbc").checked;
   const chronologyOnly = id("dpwhChronologyOnly")?.checked ? (arguments.length ? precheckedChronology : dpwhChronologyView()) : undefined;
-  // A defective private projection still has an ordinary queue. Keep malformed IDs last
-  // on a sort tie, without converting them into a usable DPWH, Award or Tender reference.
-  const byContract = (a,b) => typeof a.dpwh_contract_id !== "string" ? (typeof b.dpwh_contract_id === "string" ? 1 : 0)
-    : typeof b.dpwh_contract_id !== "string" ? -1 : a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
-  return (data.projects || []).filter(d => (
+  const byContract = (a,b) => a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
+  return dpwhReviewRecords(data).filter(d => (
     (!chronologyOnly || chronologyOnly.byId.has(d.dpwh_contract_id)) &&
     (!area || (area === "unmapped" ? !d.barangay : d.barangay === area)) &&
     (!id("dpwhFlood").checked || d.flood_map_project_id) &&
@@ -5394,6 +5392,57 @@ function projectFilter(precheckedChronology) {
     if (mode === "cost") return (b.contract_cost_php ?? b.abc_php ?? 0) - (a.contract_cost_php ?? a.abc_php ?? 0);
     return b.infra_year - a.infra_year || byContract(a,b);
   });
+}
+
+function usableDpwhReviewId(value) {
+  // Python str.strip() defines whether an exact literal ID is usable. Do not
+  // normalize the ID itself or use JS trim(), which differs on FEFF and C0/C1.
+  return typeof value === "string" &&
+    /[^\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/u.test(value);
+}
+
+function dpwhJsonTruthy(value) {
+  // Python's data.get("projects") or legacy_records on a decoded JSON value.
+  if (value === null || value === undefined || value === false) return false;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string" || Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") return Object.keys(value).length > 0;
+  return Boolean(value);
+}
+
+function dpwhSelectedRecordList(payload) {
+  const modern = payload?.projects, legacy = payload?.dpwh;
+  const old = legacy && typeof legacy === "object" && !Array.isArray(legacy) ? legacy.records : undefined;
+  const selected = dpwhJsonTruthy(modern) ? modern : old;
+  return Array.isArray(selected) ? selected : [];
+}
+
+function dpwhReviewRecords(payload) {
+  // The backend rejects duplicate exact usable IDs in either list and an
+  // orphan legacy ID when modern projects are truthy. Mirror that refusal for
+  // standalone static dashboards too; never combine the two representations.
+  const modern = payload?.projects, legacy = payload?.dpwh;
+  const old = legacy && typeof legacy === "object" && !Array.isArray(legacy) ? legacy.records : undefined;
+  const ids = rows => {
+    const found = new Set();
+    if (Array.isArray(rows)) for (let i = 0; i < rows.length; i++) {
+      const key = rows[i]?.dpwh_contract_id;
+      if (!usableDpwhReviewId(key)) continue;
+      if (found.has(key)) return null;
+      found.add(key);
+    }
+    return found;
+  };
+  const modernIds = ids(modern), legacyIds = ids(old);
+  if (!modernIds || !legacyIds) return [];
+  if (dpwhJsonTruthy(modern)) for (const key of legacyIds) {
+    if (!modernIds.has(key)) return [];
+  }
+  const chosen = dpwhSelectedRecordList(payload);
+  // A malformed numeric/missing/blank ID is not a review case. Do not let
+  // string coercion in the queue, map, print or notes attach it to a real ID.
+  const usable = row => usableDpwhReviewId(row?.dpwh_contract_id);
+  return chosen.every(usable) ? chosen : chosen.filter(usable);
 }
 
 function dpwhRecordedCostAboveAbcFlag(d) {
@@ -5492,6 +5541,11 @@ function readDpwhChronology(report, projects) {
 function dpwhChronologyView() {
   if (typeof publicReviewDemo === "undefined" || publicReviewDemo !== false ||
       !Object.hasOwn(data,"dpwh_release_completion_chronology_audit")) return undefined;
+  // Source chronology is proved against the modern curated projection only.
+  // A legacy fallback or a rejected/filtered modern representation cannot use it.
+  if (!Array.isArray(data.projects) || (data.projects.length
+      ? dpwhReviewRecords(data) !== data.projects
+      : Array.isArray(data.dpwh?.records) && data.dpwh.records.length)) return null;
   return readDpwhChronology(data.dpwh_release_completion_chronology_audit, data.projects);
 }
 
@@ -5651,7 +5705,7 @@ function getBarangayRollups() {
   for (const area of polygons) {
     map.set(area.name, {barangay:area.name, project_count:0, flagged_count:0, flood_linked_count:0, delay_sum:0, delay_n:0, mean_variance_days:0, total_cost_php:0});
   }
-  for (const p of data.projects || []) {
+  for (const p of dpwhReviewRecords(data)) {
     if (!p.barangay || !map.has(p.barangay)) continue;
     const b = map.get(p.barangay);
     b.project_count += 1;
@@ -5911,7 +5965,7 @@ const CHOROPLETH_PALETTES = {
 const NO_SCHEDULE_VARIANCE_COLOR = "#d9e0e8";
 // Barangay shading covers the whole saved snapshot, not just the filtered pins.
 const barangayScheduleCoverage = new Map(polygons.map(area => [area.name, {total:0, observed:0}]));
-for (const project of data.projects || []) {
+for (const project of dpwhReviewRecords(data)) {
   const coverage = barangayScheduleCoverage.get(project.barangay);
   if (!coverage) continue;
   coverage.total += 1;
@@ -6188,7 +6242,7 @@ function renderValidation(kind) {
       ])
     );
   } else {
-    const totalRows = (data.projects || []).length;
+    const totalRows = dpwhReviewRecords(data).length;
     id("splitNote").textContent = "Cross-sectional infrastructure screen across " + number.format(totalRows) +
       " Tagum DPWH contracts. Isolation Forest cutoff: " + cutoff.toFixed(6) + " (" + number.format(m.n_flags || 0) + " flagged; " + number.format(m.n_both || 0) + " flagged by both forests).";
     renderTable(id("splitTable"), ["Scope", "Records", "IF flags", "EIF flags"], [

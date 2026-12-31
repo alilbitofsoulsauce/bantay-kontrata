@@ -125,26 +125,46 @@ def model_inputs(data_dir: Path, code_dir: Path) -> dict[str, Any]:
     }
 
 
-def validate_dpwh_review_identities(data: dict[str, Any]) -> None:
-    """Reject an ambiguous review key within either DPWH record representation.
-
-    The modern project list and legacy scored records may overlap: they can
-    describe the same contract. Within each list, however, two usable literal
-    IDs would collide in the review store, case index and project selector.
-    Keep existing identity spelling and legacy absent/empty list behavior.
-    """
+def _legacy_dpwh_records(data: dict[str, Any]) -> Any:
     group = data.get("dpwh", {})
-    for rows in (data.get("projects"), group.get("records") if isinstance(group, dict) else None):
-        if not isinstance(rows, list):
+    return group.get("records", []) if isinstance(group, dict) else []
+
+
+def dpwh_review_records(data: dict[str, Any]) -> list[Any]:
+    """Use the established fingerprint authority, not a union of two lists.
+
+    A truthy modern projects value takes precedence; absent or empty projects
+    fall back to legacy scored records. Unsupported non-list values contribute
+    no rows. Neither selection nor validation rewrites the dashboard dataset.
+    """
+    rows = data.get("projects") or _legacy_dpwh_records(data)
+    return rows if isinstance(rows, list) else []
+
+
+def _dpwh_review_ids(rows: Any) -> set[str]:
+    seen = set()
+    for row in rows if isinstance(rows, list) else []:
+        key = row.get("dpwh_contract_id") if isinstance(row, dict) else None
+        if not isinstance(key, str) or not key.strip():
             continue
-        seen = set()
-        for row in rows:
-            key = row.get("dpwh_contract_id") if isinstance(row, dict) else None
-            if not isinstance(key, str) or not key.strip():
-                continue
-            if key in seen:
-                raise ValueError("DPWH contract IDs must be unique within each dashboard record list.")
-            seen.add(key)
+        if key in seen:
+            raise ValueError("DPWH contract IDs must be unique within each dashboard record list.")
+        seen.add(key)
+    return seen
+
+
+def validate_dpwh_review_identities(data: dict[str, Any]) -> None:
+    """Require unique review keys and agreement on the authoritative ID set.
+
+    Legacy scored records may overlap or be a subset of modern projects, but
+    must not introduce reviewable contracts outside the authoritative list.
+    Preserve existing literal ID spelling and legacy fallback behavior.
+    """
+    projects = data.get("projects")
+    project_ids = _dpwh_review_ids(projects)
+    legacy_ids = _dpwh_review_ids(_legacy_dpwh_records(data))
+    if projects and not legacy_ids.issubset(project_ids):
+        raise ValueError("Legacy DPWH records contain review IDs outside the authoritative project list.")
 
 
 def case_fingerprints(data: dict[str, Any]) -> dict[str, str]:
@@ -169,7 +189,7 @@ def case_fingerprints(data: dict[str, Any]) -> dict[str, str]:
     for kind, field in (("award", "record_id"), ("tender", "bid_reference"), ("dpwh", "dpwh_contract_id")):
         group = data.get(kind, {})
         group_rows = group.get("records", []) if isinstance(group, dict) else []
-        rows = (data.get("projects") or group_rows) if kind == "dpwh" else group_rows
+        rows = dpwh_review_records(data) if kind == "dpwh" else group_rows
         for row in rows if isinstance(rows, list) else []:
             if not isinstance(row, dict) or not isinstance(row.get(field), str) or not row[field].strip():
                 continue
