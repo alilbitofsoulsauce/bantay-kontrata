@@ -568,12 +568,22 @@ function openSavedReview(key) {
     if (id("dpwhFlood")) id("dpwhFlood").checked = false;
     if (id("dpwhFlagsOnly")) id("dpwhFlagsOnly").checked = false;
     if (id("dpwhReviewStatus")) id("dpwhReviewStatus").value = "";
+    // A target-evidence filter must not redirect an exact Saved DPWH case
+    // to the first visible lead. Retain filters that still show this case.
+    const targetOnly = id("dpwhTargetChronologyOnly"), costOnly = id("dpwhCostAboveAbc");
+    const targetView = typeof dpwhTargetChronologyView === "function" ? dpwhTargetChronologyView() : undefined;
+    const contractId = d.dpwh_contract_id;
+    if (targetView && targetView.rows.get(contractId)!==d) return;
+    if (targetOnly?.checked && !targetView?.byId.has(contractId)) targetOnly.checked = false;
+    if (targetView && costOnly?.checked && data.dpwh?.recorded_cost_check_available===true &&
+        typeof dpwhRecordedCostAboveAbc==="function" && !dpwhRecordedCostAboveAbc(d)) costOnly.checked = false;
     selectTab(id(view.tabId || "infrastructure-tab"));
     projectState.selected = d.dpwh_contract_id;
     const filtered = projectFilter();
     const rowIndex = Math.max(0,filtered.indexOf(d));
     projectState.page = Math.floor(rowIndex / projectPageSize);
     renderProjects(d.dpwh_contract_id);
+    if (targetView && projectState.selected!==contractId) return;
     const panel = id(view.inspector)?.querySelector(".review-entry");
     if (panel) {
       panel.open = true;

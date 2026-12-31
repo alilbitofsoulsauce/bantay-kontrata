@@ -373,6 +373,10 @@ def _load_dashboard_shell() -> tuple[str, str]:
 
 
 _DPWH_RELEASE_AUDIT = "dpwh_release_completion_chronology_audit"
+_DPWH_TARGET_AUDIT = "dpwh_release_target_chronology_audit"
+_DPWH_TARGET_BINDING = "dpwh_release_target_chronology_binding"
+_DPWH_TARGET_FLAG = "--include-dpwh-release-target-chronology-audit"
+_DPWH_TARGET_INJECTED = "DPWH target evidence must be generated from the original and a verified source release."
 _AWARD_NTP_END_AUDIT = "award_ntp_contract_end_chronology_audit"
 _AWARD_NTP_END_FLAG = "--include-award-ntp-contract-end-chronology-audit"
 _AWARD_NTP_END_INJECTED = "Award NTP/end evidence must be generated from the explicit verified input stage."
@@ -382,6 +386,12 @@ def _award_ntp_end_mode(argv: list[str]) -> bool:
     # Distinctive malformed/abbreviated new options also use the strict parser
     # and fail closed. The older shared-prefix shorthand still means legacy NTP.
     return any(arg.startswith("--include-award-ntp-co") for arg in argv)
+
+
+def _dpwh_target_mode(argv: list[str]) -> bool:
+    # Register this distinct private mode only when its own prefix was used.
+    # Legacy shared-prefix parsing must not change or opt into new evidence.
+    return any(arg.startswith("--include-dpwh-release-t") for arg in argv)
 
 
 def _private_output(
@@ -454,6 +464,7 @@ def _publish_private_artifacts(
     analysis: dict[str, Any], dataset: dict[str, Any], output: Path,
     data_dir: Path, shell: tuple[str, str], check_parent: Callable[[], None], *,
     award_ntp_end_report: dict[str, Any] | None = None,
+    dpwh_target_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
     check_inputs: Callable[[], None] | None = None,
 ) -> Path:
     """Build complete artifacts off-path, then exclusively claim a NEW destination."""
@@ -463,6 +474,7 @@ def _publish_private_artifacts(
         dashboard = _publish(
             analysis, completed, data_dir, shell, dataset=dataset,
             **({"award_ntp_end_report": award_ntp_end_report} if award_ntp_end_report is not None else {}),
+            **({"dpwh_target_payload": dpwh_target_payload} if dpwh_target_payload is not None else {}),
         )
         if check_inputs is not None:
             check_inputs()
@@ -489,6 +501,148 @@ def _publish_private_dpwh_artifacts(
     data_dir: Path, shell: tuple[str, str], check_parent: Callable[[], None],
 ) -> Path:
     return _publish_private_artifacts(analysis, dataset, output, data_dir, shell, check_parent)
+
+
+def _verified_dpwh_target_report(dpwh_source: tuple[str, str, str]) -> dict[str, Any]:
+    """Generate the actual local audit; never accept a precomputed report."""
+    from dpwh_release_target_chronology_audit import (
+        LIMITATIONS, REVIEWER_CHECK, _status_ok, audit_dpwh_release_target_chronology,
+    )
+    from dpwh_release_completion_chronology_audit import _object, _pinned_bytes
+    from release_bundle import MANIFEST_NAME, MAX_MANIFEST_BYTES
+    from tools.audit_dpwh_release_target_chronology import _report_valid
+
+    original, source_root, source_id = dpwh_source
+    try:
+        report = audit_dpwh_release_target_chronology(
+            original, release_root=source_root, release_id=source_id,
+        )
+        if not _report_valid(report, source_id, None, LIMITATIONS, REVIEWER_CHECK, _status_ok):
+            raise ValueError
+        # Independently match the exact manifest ID and report's raw member
+        # digests and source snapshot. No second open of the original.
+        manifest = _object(_pinned_bytes(
+            Path(source_root) / "editions" / source_id / MANIFEST_NAME, source_id, MAX_MANIFEST_BYTES,
+        ))
+        release = report["release"]
+        if (manifest["snapshot_id"] != release["snapshot_id"]
+                or manifest["files"]["data/provenance.json"] != release["provenance_sha256"]
+                or manifest["files"]["data/tagum_dpwh.csv"] != release["projection_sha256"]):
+            raise ValueError
+        return report
+    except (KeyError, OSError, TypeError, ValueError, AttributeError, RuntimeError, OverflowError):
+        raise ValueError("Cannot build the private DPWH target audit from the selected original and release.") from None
+
+
+def _target_scoring_binding(
+    data_dir: Path, report: dict[str, Any],
+) -> tuple[dict[str, Any], frozenset[str]]:
+    """Verify exact scoring copies/tuples and produce metadata-only browser binding."""
+    import csv
+
+    from dpwh_release_target_chronology_audit import FIELDS, _projection
+    from dpwh_release_completion_chronology_audit import _object, _pinned_bytes, _text_sha
+    from release_bundle import MAX_FILE_BYTES, MAX_MANIFEST_BYTES
+
+    try:
+        release = report["release"]
+        provenance = _pinned_bytes(data_dir / "provenance.json", release["provenance_sha256"], MAX_MANIFEST_BYTES)
+        projection = _pinned_bytes(data_dir / "tagum_dpwh.csv", release["projection_sha256"], MAX_FILE_BYTES)
+        if _object(provenance)["dpwh"]["sha256"] != report["source"]["sha256"]:
+            raise ValueError
+        fields, projected = _projection(projection)
+        if list(fields) != report["projection_fields"] or len(projected) != report["coverage"]["projection_rows"]:
+            raise ValueError
+        seen = set()
+        for lead in report["leads"]:
+            key = lead["dpwh_contract_id"]
+            if (key in seen or key not in projected
+                    or lead["raw_cells"] != dict(zip(FIELDS, projected[key]))):
+                raise ValueError
+            seen.add(key)
+        return {
+            "schema": "dpwh-release-target-chronology-binding/v1",
+            "source_release_id": release["release_id"],
+            "source_snapshot_id": release["snapshot_id"],
+            "source_provenance_sha256": release["provenance_sha256"],
+            "source_projection_sha256": release["projection_sha256"],
+            "model_provenance_text_sha256": _text_sha(provenance),
+            "model_projection_text_sha256": _text_sha(projection),
+        }, frozenset(projected)
+    except (KeyError, OSError, TypeError, ValueError, AttributeError, RuntimeError, csv.Error, OverflowError):
+        raise ValueError("DPWH target scoring inputs do not match the selected release evidence.") from None
+
+
+def _reject_dpwh_target_injection(dataset: dict[str, Any]) -> None:
+    if _DPWH_TARGET_AUDIT in dataset or _DPWH_TARGET_BINDING in dataset:
+        raise ValueError(_DPWH_TARGET_INJECTED)
+
+
+def _validate_dpwh_target_dataset(
+    dataset: dict[str, Any], binding: dict[str, Any], projection_ids: frozenset[str],
+) -> None:
+    """Bind the modern reviewer queue and model inputs without rewriting model cells."""
+    from release_bundle import MODEL_INPUT_SCHEMA
+
+    _reject_dpwh_target_injection(dataset)
+    if _DPWH_RELEASE_AUDIT in dataset or _AWARD_NTP_END_AUDIT in dataset:
+        raise ValueError("Private DPWH target publication cannot include other private source reports.")
+    validate_dpwh_review_identities(dataset)
+    try:
+        projects = dataset["projects"]
+        if type(projects) is not list:
+            raise ValueError
+        ids = set()
+        for row in projects:
+            key = row["dpwh_contract_id"]
+            if type(row) is not dict or type(key) is not str or key in ids:
+                raise ValueError
+            ids.add(key)
+        # Do not accept the legacy review fallback for evidence bound to the
+        # modern projection. Literal title/status may have been normalized by
+        # the scoring reader; they remain untouched, separate from raw evidence.
+        legacy = dataset.get("dpwh")
+        if (ids != projection_ids or len(projects) != len(projection_ids)
+                or (not projects and isinstance(legacy, dict) and legacy.get("records"))):
+            raise ValueError
+        descriptor = dataset["model_inputs"]
+        if (type(descriptor) is not dict or descriptor["schema"] != MODEL_INPUT_SCHEMA
+                or type(descriptor["data"]) is not dict
+                or descriptor["data"]["provenance.json"] != binding["model_provenance_text_sha256"]
+                or descriptor["data"]["tagum_dpwh.csv"] != binding["model_projection_text_sha256"]):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, AttributeError, RuntimeError):
+        raise ValueError("The modern DPWH review queue or scoring descriptor does not match the target evidence.") from None
+
+
+def _publish_dpwh_target_dashboard(
+    data_dir: Path, output: Path, shell: tuple[str, str], dpwh_source: tuple[str, str, str],
+) -> tuple[dict[str, Any], Path]:
+    supplied_output = output
+    _, source_root, _ = dpwh_source
+    output, parent_stat = _dpwh_private_output(supplied_output, data_dir, source_root)
+
+    def check_output_parent() -> None:
+        checked, _ = _dpwh_private_output(supplied_output, data_dir, source_root, parent_stat)
+        if checked != output:
+            raise ValueError("The private output parent changed; use a stable destination.")
+
+    report = _verified_dpwh_target_report(dpwh_source)
+    _check_dpwh_scoring_inputs(data_dir, report)
+    with tempfile.TemporaryDirectory(prefix="bantay-dpwh-target-inputs-") as work:
+        staged_data = Path(work)
+        copy_release_data(data_dir, staged_data)
+        binding, projection_ids = _target_scoring_binding(staged_data, report)
+        analysis = analyze(staged_data)
+        dataset = dashboard_data(analysis, staged_data)
+        _check_dpwh_scoring_inputs(staged_data, report)
+        _validate_dpwh_target_dataset(dataset, binding, projection_ids)
+        dashboard = _publish_private_artifacts(
+            analysis, dataset, output, staged_data, shell, check_output_parent,
+            dpwh_target_payload=(report, binding),
+            check_inputs=lambda: _check_dpwh_scoring_inputs(staged_data, report),
+        )
+    return analysis, dashboard
 
 
 def _award_ntp_end_input_pins(data_dir: Path) -> dict[str, str]:
@@ -605,14 +759,22 @@ def publish(
         raise ValueError("DPWH release evidence must be generated from the original and a verified release.")
     if dataset is not None and _AWARD_NTP_END_AUDIT in dataset:
         raise ValueError(_AWARD_NTP_END_INJECTED)
+    if dataset is not None:
+        _reject_dpwh_target_injection(dataset)
     return _publish(analysis, output, data_dir, _load_dashboard_shell(), dataset=dataset)
 
 
 def _publish(
     analysis: dict[str, Any], output: Path, data_dir: Path, shell: tuple[str, str], *,
     dataset: dict[str, Any] | None = None, award_ntp_end_report: dict[str, Any] | None = None,
+    dpwh_target_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
 ) -> Path:
     data = dict(dataset) if dataset is not None else dashboard_data(analysis, data_dir)
+    _reject_dpwh_target_injection(data)
+    if dpwh_target_payload is not None:
+        if award_ntp_end_report is not None or _DPWH_RELEASE_AUDIT in data or _AWARD_NTP_END_AUDIT in data:
+            raise ValueError("Private DPWH target publication cannot include other private source reports.")
+        data[_DPWH_TARGET_AUDIT], data[_DPWH_TARGET_BINDING] = dpwh_target_payload
     if _AWARD_NTP_END_AUDIT in data:
         raise ValueError(_AWARD_NTP_END_INJECTED)
     if award_ntp_end_report is not None:
@@ -863,6 +1025,7 @@ def publish_release(
         staged_data.mkdir(parents=True)
         copy_release_data(data_dir, staged_data)
         analysis, dataset = _analyze_dashboard_copy(staged_data, expected_reports)
+        _reject_dpwh_target_injection(dataset)
         validate_dpwh_review_identities(dataset)
         verified_inputs = json_bytes(dataset["model_inputs"])
         (stage / MODEL_INPUT_NAME).write_bytes(verified_inputs)
@@ -883,7 +1046,8 @@ def main() -> None:
     """CLI entrypoint to rebuild all dashboard and review artifacts."""
     argv = sys.argv[1:]
     award_ntp_end_requested = _award_ntp_end_mode(argv)
-    if award_ntp_end_requested:
+    dpwh_target_requested = _dpwh_target_mode(argv)
+    if award_ntp_end_requested or dpwh_target_requested:
         from tools.audit_tender_closing_clocks import _Parser
 
         parser = _Parser(description=__doc__, allow_abbrev=False)
@@ -896,6 +1060,11 @@ def main() -> None:
                             help="Private same-row Award NTP/end evidence; requires explicit data and new direct output, no other audit flags")
     else:
         parser.set_defaults(include_award_ntp_contract_end_chronology_audit=0)
+    if dpwh_target_requested or any(arg in ("--help", "-h") for arg in argv):
+        parser.add_argument(_DPWH_TARGET_FLAG, action="count", default=0,
+                            help="Private DPWH target chronology evidence; requires explicit original/source release, data and new direct output, no other audit flags")
+    else:
+        parser.set_defaults(include_dpwh_release_target_chronology_audit=0)
     # Retain original spellings and occurrence counts until private-mode checks;
     # outside this opt-in, argparse's original last-value-wins behavior is kept.
     parser.add_argument("--data", action="append", metavar="DATA", help="Source data directory (default: bundled data)")
@@ -950,8 +1119,27 @@ def main() -> None:
     if (args.activate or args.activate_existing) and args.release_root is None:
         parser.error("--activate and --activate-existing require --release-root")
     dpwh_source = None
+    dpwh_target_source = None
     source_args = (args.dpwh_original, args.dpwh_source_release_root, args.dpwh_source_release_id)
-    if args.include_award_ntp_contract_end_chronology_audit:
+    if args.include_dpwh_release_target_chronology_audit:
+        other_audit = any(value for name, value in vars(args).items()
+                          if name.startswith("include_") and name != "include_dpwh_release_target_chronology_audit")
+        from dpwh_chronology_source_verifier import _local_argument
+        from release_bundle import is_digest
+
+        if (args.include_dpwh_release_target_chronology_audit != 1 or other_audit
+                or any(v is None or len(v) != 1 for v in source_args)
+                or len(args.data or []) != 1 or len(args.output or []) != 1
+                or args.release_root is not None or args.activate or args.activate_existing is not None
+                or not is_digest(args.dpwh_source_release_id[0])):
+            parser.error("Private DPWH target chronology requires its flag, one of each source argument, one --data and a new --output, without other audits or release installation/activation")
+        try:
+            for value in (args.data[0], args.output[0], args.dpwh_original[0], args.dpwh_source_release_root[0]):
+                _local_argument(value)
+        except (ValueError, TypeError, OSError):
+            parser.error("Private DPWH target inputs and output must be explicit local paths without parent traversal")
+        dpwh_target_source = (args.dpwh_original[0], args.dpwh_source_release_root[0], args.dpwh_source_release_id[0])
+    elif args.include_award_ntp_contract_end_chronology_audit:
         other_audit = any(value for name, value in vars(args).items()
                           if name.startswith("include_") and name != "include_award_ntp_contract_end_chronology_audit")
         if (args.include_award_ntp_contract_end_chronology_audit != 1 or other_audit
@@ -1041,7 +1229,9 @@ def main() -> None:
         print(f"{release_id} {destination}")
         return
     shell = _load_dashboard_shell()
-    if args.include_award_ntp_contract_end_chronology_audit:
+    if dpwh_target_source is not None:
+        analysis, dashboard = _publish_dpwh_target_dashboard(data_dir, output, shell, dpwh_target_source)
+    elif args.include_award_ntp_contract_end_chronology_audit:
         analysis, dashboard = _publish_award_ntp_end_dashboard(data_dir, output, shell)
     elif audited:
         analysis, dashboard = _publish_audited_dashboard(
@@ -1076,6 +1266,9 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, OSError, TypeError, ValueError, RuntimeError, OverflowError):
+        if _dpwh_target_mode(sys.argv[1:]):
+            print('{"status":"error","error":"private_dpwh_target_build_failed"}', file=sys.stderr)
+            raise SystemExit(1) from None
         if not _award_ntp_end_mode(sys.argv[1:]):
             raise
         print('{"status":"error","error":"private_award_ntp_end_build_failed"}', file=sys.stderr)
