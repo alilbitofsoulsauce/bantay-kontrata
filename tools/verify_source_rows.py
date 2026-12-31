@@ -6,6 +6,9 @@ is not an atomic stage snapshot or a receipt of authenticity. A mode-label
 match does not establish a change in procurement method, and a publication-date
 match does not establish actual publication time; a line-item quantity match
 does not establish lot identity or a quantity ordered or delivered. An item-budget or same-row notice ABC match does not establish a unit price, governing budget, actual payment or budget transfer.
+An Award NTP/Contract End chronology match checks the full retained same-Award
+scope of that pair's supplied original within the staged buyer scope, not other
+files or completeness of the entire archive, issuance, receipt or governing dates.
 """
 import sys
 
@@ -20,7 +23,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.audit_tender_closing_clocks import _Parser, _file, _parse
-from tools.verify_source_row import _MAX_LOCATOR
+from tools.verify_source_row import _MAX_LOCATOR, _NTP_END_AUDIT, _check_ntp_end_result, _guard_ntp_end_locator_path
 
 
 _MAX_PAIRS = 16
@@ -40,8 +43,13 @@ def _check_pair(index, stage_dir, locator_file, original_file):
             locator = _validated(_parse(raw.removeprefix(b"\xef\xbb\xbf")))
         # Do not echo malformed documents or their paths. Only a validated
         # locator from a successfully closed, guarded input may be returned.
+        ntp_end = locator.get("audit") == _NTP_END_AUDIT
+        if ntp_end:
+            _guard_ntp_end_locator_path(locator_file)
         item["locator"] = locator
         result = verify_source_row(stage_dir, original_file, locator)
+        if ntp_end:
+            _check_ntp_end_result(result)
         status = result["status"]
         if status == "matched":
             cells = result["cells"]
@@ -64,7 +72,7 @@ def main(argv=None):
                         help="Local staging root, specified exactly once")
     parser.add_argument("--pair", required=True, action="append", nargs=2,
                         metavar=("LOCATOR_FILE", "ORIGINAL_FILE"),
-                        help="Local v1 award/bid reference, amount-conflict, awardee-name, award/NTP chronology, Tender procurement-mode, Award publication chronology or Tender line-item quantity/budget or same-row item budget versus notice ABC "
+                        help="Local v1 award/bid reference, amount-conflict, awardee-name, award/NTP chronology, Award NTP/Contract End chronology, Tender procurement-mode, Award publication chronology or Tender line-item quantity/budget or same-row item budget versus notice ABC "
                              "locator JSON and its original CSV/TSV; repeat up to 16 times")
     args = parser.parse_args(argv)
     if (len(args.stage_dir) != 1 or not args.stage_dir[0] or

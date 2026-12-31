@@ -16,6 +16,7 @@ import unicodedata
 from award_bid_reference_audit import audit_award_bid_references
 from award_contract_period_audit import _award
 from award_ntp_chronology_audit import audit_award_ntp_chronology
+from award_ntp_contract_end_chronology_audit import audit_award_ntp_contract_end_chronology
 from award_publication_chronology_audit import audit_award_publication_chronology
 from awardee_name_conflict_audit import audit_awardee_name_conflicts
 from integration import BUYER
@@ -37,6 +38,9 @@ from tools.audit_tender_closing_dates import _document
 _FIELDS = ["award_reference", "bid_reference"]
 _NTP_FIELDS = ["award_reference", "award_date", "notice_to_proceed_date"]
 _PUBLICATION_FIELDS = ["award_reference", "award_date", "award_published_date"]
+_NTP_END_AUDIT = "award_ntp_contract_end_chronology_audit"
+_NTP_END_FIELDS = ["award_reference", "bid_reference", "award_notice_status",
+                   "notice_to_proceed_date", "contract_end_date"]
 _MODE_FIELDS = ["bid_reference", "procurement_mode", "applicable_procurement_rules", "funding_source",
                 "funding_instrument", "notice_title", "classification", "solicitation_number",
                 "business_category", "procurement_category"]
@@ -53,6 +57,7 @@ _LINE_FIELDS = {
 _ROW_AUDITS = {
     "award_ntp_chronology_audit": ("award", _NTP_FIELDS),
     "award_publication_chronology_audit": ("award", _PUBLICATION_FIELDS),
+    _NTP_END_AUDIT: ("award", _NTP_END_FIELDS),
     "tender_procurement_mode_audit": ("tender", _MODE_FIELDS),
 }
 _REQUIRED = {"schema_version", "source_system", "audit", "selection_key", "case_id",
@@ -222,6 +227,22 @@ def _capture_notice_budget_scope(events, loc, scope):
             scope[event["source_record_number"]] = event["values"]
 
 
+def _capture_ntp_end_scope(events, loc, scope):
+    """Retain all same-Award rows from the selected digest and release.
+
+    Capture after yielding so only rows validated by the audit can enter this
+    inventory. Partial, conflicting, and non-Posted siblings must not be
+    dropped just because they would not themselves qualify as citations.
+    """
+    for event in events:
+        yield event
+        if (event["source_release"] == loc["source_release"] and
+                event["source_sha256"] == loc["source_sha256"] and
+                event["value_origin"] == "decoded_source_cells" and
+                event["case_ids"].get("award") == loc["case_id"]):
+            scope[event["source_record_number"]] = event["values"]
+
+
 def _replay(original, edition, loc, expected, *, staged_scope=None):
     size = edition.get("source_bytes")
     if type(size) is not int or size <= 0:
@@ -248,7 +269,7 @@ def _replay(original, edition, loc, expected, *, staged_scope=None):
         try:
             frame, metadata = source_release(copy, loc["source_release"], "")
             unambiguous = True
-            if loc["audit"] == "award_publication_chronology_audit":
+            if loc["audit"] in ("award_publication_chronology_audit", _NTP_END_AUDIT):
                 unambiguous = _headers_unambiguous(copy, metadata, fully_mapped=True)
             elif loc["audit"] == "tender_procurement_mode_audit":
                 unambiguous = _headers_unambiguous(copy, metadata)
@@ -281,6 +302,20 @@ def _replay(original, edition, loc, expected, *, staged_scope=None):
         }
         if not source_scope or source_scope != staged_scope:
             return _response("mismatch")
+    if loc["audit"] == _NTP_END_AUDIT:
+        # The selected original row alone cannot rule out an omitted or
+        # altered sibling that vetoes the staged lead. Independently decode
+        # every retained buyer row with the same typed Award ID, compare all
+        # mapped cells and logical anchors, and return no wider inventory.
+        # This proves agreement only for the supplied digest/release, not
+        # complete retention in other extracts or source authentication.
+        award = loc["case_id"].removeprefix("philgeps:award:")
+        source_scope = {
+            row["source_record_number"]: {k: row[k] for k in COLUMNS.values()}
+            for row in frame.loc[frame["award_reference"].map(_award).eq(award)].to_dict("records")
+        }
+        if not source_scope or source_scope != staged_scope:
+            return _response("mismatch")
     selected = frame.loc[frame["source_record_number"] == loc["source_record_number"]]
     if len(selected) != 1:
         return _response("mismatch")
@@ -298,9 +333,11 @@ def _replay(original, edition, loc, expected, *, staged_scope=None):
 def verify_source_row(stage_dir, source_file, locator):
     """Compare a v1 locator to its staged audit and verified original source bytes.
 
-    Returns only the selected raw cells on a match. No cells are
-    emitted on mismatch/unavailable. Invalid input raises; the CLI sanitizes
-    failures. The optional dashboard snapshot is display context only.
+    Returns only the selected raw cells on a match. The NTP/end route also
+    compares the complete selected Award's mapped scope in the supplied
+    original. Other source digests are not independently replayed. No cells
+    are emitted on mismatch/unavailable. Invalid input raises; the CLI
+    sanitizes failures. The optional dashboard snapshot is display context only.
     """
     loc = _validated(locator)
     if loc["audit"] == "awardee_name_conflict_audit" and unicodedata.unidata_version != "15.0.0":
@@ -312,6 +349,12 @@ def verify_source_row(stage_dir, source_file, locator):
     mode = loc["audit"] == "tender_procurement_mode_audit"
     if mode and unicodedata.unidata_version != "15.0.0":
         raise ValueError("Tender procurement-mode verification requires Unicode 15.0.0.")
+    ntp_end = loc["audit"] == _NTP_END_AUDIT
+    if ntp_end:
+        # Check raw path spellings before normalizing them, without changing
+        # the supported path semantics of the older verification routes.
+        from dpwh_chronology_source_verifier import _local_argument
+        stage_dir, source_file = _local_argument(stage_dir), _local_argument(source_file)
     stage, original = local_path(stage_dir), local_path(source_file)
     _node(stage, stat.S_ISDIR)
     official = stage / "official"
@@ -319,7 +362,7 @@ def verify_source_row(stage_dir, source_file, locator):
     with ExitStack() as inputs:
         ntp = loc["audit"] == "award_ntp_chronology_audit"
         publication = loc["audit"] == "award_publication_chronology_audit"
-        if ntp or mode or publication or line_audit:
+        if ntp or ntp_end or mode or publication or line_audit:
             # Match the corresponding publisher's strict JSON reader, including overflow checks.
             handle = inputs.enter_context(_file(official / "provenance.json", _MAX_MANIFEST))
             raw = handle.read(_MAX_MANIFEST + 1)
@@ -365,6 +408,12 @@ def verify_source_row(stage_dir, source_file, locator):
             # Rebuild header-attested same-Award membership and validate both archived
             # publication projections; neither a projection nor a Tender date is a source cell.
             report = audit_award_publication_chronology(_ntp_observations(stream), files)
+        elif ntp_end:
+            # Re-run the private source audit, retaining the complete selected
+            # Award scope as the strict engine validates archive integrity.
+            staged_scope = {}
+            events = _capture_ntp_end_scope(_ntp_observations(stream), loc, staged_scope)
+            report = audit_award_ntp_contract_end_chronology(events, files)
         elif ntp:
             # Only intact, same-row leads from this stage can expose the three raw cells.
             report = audit_award_ntp_chronology(_ntp_observations(stream), files)
@@ -391,6 +440,6 @@ def verify_source_row(stage_dir, source_file, locator):
             original_stream = inputs.enter_context(_file(original, _MAX_SOURCE))
         except FileNotFoundError:
             return _response("unavailable")
-        if loc["audit"] == _NOTICE_BUDGET_AUDIT:
+        if loc["audit"] in (_NOTICE_BUDGET_AUDIT, _NTP_END_AUDIT):
             return _replay(original_stream, edition, loc, expected, staged_scope=staged_scope)
         return _replay(original_stream, edition, loc, expected)
