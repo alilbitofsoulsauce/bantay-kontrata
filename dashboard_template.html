@@ -193,6 +193,10 @@ tr.active td{background:#eff9f6}
 .dpwh-target-chronology-card dt{font-weight:650}
 .dpwh-target-chronology-card dd{min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 #dpwhTargetChronologyControls{max-width:100%}
+#dpwhInspector .dpwh-target-source-locator{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#dpwhInspector .dpwh-target-source-locator .source-locator-save{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#dpwhInspector .dpwh-target-source-locator .source-locator-output label{display:block}
+#dpwhInspector .dpwh-target-source-locator .source-locator-json{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:4px;font:inherit;font-family:monospace;resize:vertical}
 #dpwhTargetChronologyStatus{margin:.25rem 0 0}
 @media(max-width:560px){.dpwh-target-chronology-card dl{grid-template-columns:minmax(0,1fr)}.dpwh-target-chronology-card dd{margin-bottom:.4rem}}
 @media print{#printDossier .dpwh-target-chronology-card{break-inside:auto}#printDossier .dpwh-target-chronology-card dd{overflow:visible}}
@@ -3236,6 +3240,7 @@ function selectTab(tab, focus = false, {skipInfrastructureRender = false} = {}) 
     if (changed && item !== tab && item.dataset.section === "infrastructure") {
       id("dpwhInspector")?.resetDpwhChronologyLocator?.();
       const inspector = id("dpwhInspector");
+      inspector?.resetDpwhTargetChronologyLocator?.();
       if (inspector) inspector.dpwhTargetChronologyIntent = null;
     }
     if (changed && item !== tab && item.dataset.section === "evidence") {
@@ -5402,6 +5407,7 @@ function resetDpwhFilters() {
   const targetChronologyOnly = id("dpwhTargetChronologyOnly");
   if (targetChronologyOnly) targetChronologyOnly.checked = false;
   const inspector = id("dpwhInspector");
+  inspector?.resetDpwhTargetChronologyLocator?.();
   if (inspector) inspector.dpwhTargetChronologyIntent = null;
   id("dpwhReviewStatus").value = "";
   projectState.page = 0;
@@ -5936,19 +5942,50 @@ function bindDpwhTargetChronologyPrint(container,d,view) {
   const reportSignature = JSON.stringify(report), bindingSignature = JSON.stringify(binding);
   const modelSignature = JSON.stringify(modelInputs), selectedSignature = JSON.stringify(d);
   const rowsSignature = projectionSignature(projects);
-  let panel = null, visible = null;
+  let panel = null, visible = null, locatorGroup = null, locatorHelp = null;
+  let control = null, output = null, reset = null, locatorJson = "", helpText = "", accessibleName = "", fallbackLabel = "";
   container.dpwhTargetChronologyIntent = token;
-  const capture = el => {
-    panel = el;
-    if (el) {
-      visible = [el,...Array.from(el.querySelectorAll("*"))].map(node=>[node,node.parentElement,node.textContent]);
-    }
+  const stale = () => { reset?.(); return false; };
+  const locatorOutputCurrent = () => {
+    if (!output.children.length) return output.textContent==="";
+    // The shared helper may append only its status and read-only copy field.
+    // Do not treat an arbitrary added subtree or altered fallback as evidence.
+    if (output.children.length!==2 || output.querySelectorAll("*").length!==3) return false;
+    const message = output.children[0], label = output.children[1], field = label.children[0];
+    return message.tagName==="P" && message.parentElement===output && message.isConnected && !message.hidden &&
+      !message.children.length && message.getAttribute("role")==="status" &&
+      ["Download requested. If no file appeared, save the JSON below as a .json file.",
+        "Download unavailable. Save the JSON below as a .json file."].includes(message.textContent) &&
+      label.tagName==="LABEL" && label.parentElement===output && label.isConnected && !label.hidden &&
+      label.children.length===1 && label.textContent==="Locator JSON (read-only)" &&
+      !!field && field.tagName==="TEXTAREA" && field.parentElement===label && field.isConnected && !field.hidden &&
+      field.className==="source-locator-json" && !field.children.length && field.textContent==="" &&
+      field.readOnly===true && !field.disabled && field.rows===6 && field.spellcheck===false &&
+      field.getAttribute("aria-label")===fallbackLabel && field.value===locatorJson &&
+      output.textContent===message.textContent+label.textContent;
   };
-  const wrap = render => () => {
-    // Print is a delayed callback. Recheck the exact selected row, immutable
-    // source payload and current visible panel before emitting a private brief.
+  const locatorCurrent = () => {
+    if (!locatorGroup) return true;
+    return locatorGroup.isConnected && locatorGroup.parentElement===panel && !locatorGroup.hidden &&
+      locatorGroup.className==="dpwh-target-source-locator" && panel.children[panel.children.length-1]===locatorGroup &&
+      locatorGroup.children.length===3 && locatorGroup.children[0]===locatorHelp &&
+      locatorGroup.children[1]===control && locatorGroup.children[2]===output &&
+      locatorHelp.parentElement===locatorGroup && locatorHelp.isConnected && !locatorHelp.hidden &&
+      locatorHelp.tagName==="P" && !locatorHelp.children.length && locatorHelp.textContent===helpText &&
+      control.parentElement===locatorGroup && control.isConnected && !control.hidden && !control.disabled &&
+      control.tagName==="BUTTON" && control.type==="button" && control.className==="minor source-locator-save" &&
+      !control.children.length && control.textContent==="Save source locator" && control.getAttribute("aria-label")===accessibleName &&
+      output.parentElement===locatorGroup && output.isConnected && !output.hidden &&
+      output.className==="source-locator-output" &&
+      locatorGroup.textContent===locatorHelp.textContent+control.textContent+output.textContent &&
+      locatorOutputCurrent();
+  };
+  const currentView = (clicked = null) => {
     try {
-      const currentNodes = panel ? [panel,...Array.from(panel.querySelectorAll("*"))] : [];
+      // Only the exact registered locator group can contain dynamic fallback
+      // elements. All original evidence nodes and text retain their old guard.
+      const currentNodes = panel ? [panel,...Array.from(panel.querySelectorAll("*"))
+        .filter(node=>!locatorGroup || !locatorGroup.contains(node))] : [];
       if (publicReviewDemo!==false || data!==owner || data.snapshot_id!==snapshot ||
           data.projects!==projects || data.dpwh_release_target_chronology_audit!==report ||
           data.dpwh_release_target_chronology_binding!==binding || data.model_inputs!==modelInputs ||
@@ -5959,15 +5996,68 @@ function bindDpwhTargetChronologyPrint(container,d,view) {
           infrastructure.hidden || container.hidden || !infrastructure.contains(container) ||
           projectState.selected!==key || d.dpwh_contract_id!==key ||
           !panel || !panel.isConnected || panel.parentElement!==container || panel.closest?.("[hidden]") ||
-          !visible || !visible.every(([node,parent,text],i)=>currentNodes[i]===node && !node.hidden && node.parentElement===parent && node.textContent===text) ||
-          visible.length!==currentNodes.length ||
+          (clicked!==null && (clicked!==control || !lead || !locatorGroup || control.closest?.("[hidden]"))) ||
+          !visible || visible.length!==currentNodes.length ||
+          !visible.every(([node,parent,text],i)=>currentNodes[i]===node && !node.hidden && node.parentElement===parent &&
+            node.textContent===(node===panel && locatorGroup ? text+locatorGroup.textContent : text)) ||
+          !locatorCurrent() ||
           projects.length!==projectRows.length || projectRows.some((p,i)=>projects[i]!==p) ||
           leads.length!==leadRows.length || leadRows.some((l,i)=>leads[i]!==l) ||
           JSON.stringify(report)!==reportSignature || JSON.stringify(binding)!==bindingSignature ||
           JSON.stringify(modelInputs)!==modelSignature || JSON.stringify(d)!==selectedSignature ||
-          projectionSignature(projects)!==rowsSignature) return neutralPrint();
+          projectionSignature(projects)!==rowsSignature) return null;
       const live = dpwhTargetChronologyView();
-      if (!live || live.rows.get(key)!==d || live.byId.get(key)!==lead) return neutralPrint();
+      return live && live.rows.get(key)===d && live.byId.get(key)===lead ? live : null;
+    } catch {
+      return null;
+    }
+  };
+  const capture = el => {
+    panel = el;
+    if (!panel) return;
+    visible = [panel,...Array.from(panel.querySelectorAll("*"))].map(node=>[node,node.parentElement,node.textContent]);
+    if (!lead || typeof addLocalSourceLocatorControl!=="function" || !currentView()) return;
+    // The viewing snapshot is only a stale UI guard. Replay is bound to the
+    // immutable SOURCE edition, exact original container and target role.
+    const row = lead.source_csv_row;
+    const locator = {
+      schema:"bantay-dpwh-target-chronology-source-locator/v1",
+      dpwh_contract_id:key, source_csv_row:row, source_sha256:source.sha256,
+      source_release_id:release.release_id, source_snapshot_id:release.snapshot_id,
+      source_provenance_sha256:release.provenance_sha256, source_projection_sha256:release.projection_sha256,
+      source_format:source.format, fields:["dpwh_contract_id","title","status","start_date","target_end_date"]
+    };
+    locatorJson = JSON.stringify(locator,null,2)+"\n";
+    const context = "DPWH target chronology contract " + key + ", logical row " + row + ", file " + source.sha256;
+    accessibleName = "Save source locator for " + context;
+    fallbackLabel = "Locator JSON (read-only) for " + context;
+    const filename = "bantay-dpwh-target-chronology-" + release.release_id + "-" + source.sha256 + "-row-" + row + ".json";
+    const group = node("div","","dpwh-target-source-locator");
+    helpText = "Save a metadata-only locator to check this exact target row with the local target verifier, matching original file and source release. It identifies the contract and source row; it is not anonymous. It does not contain the project title, status, dates or saved review notes.";
+    locatorHelp = node("p",helpText,"small");
+    group.append(locatorHelp);
+    addLocalSourceLocatorControl(group,locator,accessibleName,filename,save=>!!currentView(save) || stale(),fallbackLabel,true);
+    if (group.children.length!==3) return;
+    control = group.children[1];
+    output = group.children[2];
+    locatorGroup = group;
+    panel.append(group);
+    // Revoke this captured control even if a manual fallback is open.
+    // An old held handler can clear only its own output, not a newer case.
+    reset = () => {
+      output.replaceChildren();
+      control.disabled = true;
+      if (container.dpwhTargetChronologyIntent===token) container.dpwhTargetChronologyIntent = null;
+      if (container.resetDpwhTargetChronologyLocator===reset) container.resetDpwhTargetChronologyLocator = null;
+    };
+    container.resetDpwhTargetChronologyLocator = reset;
+  };
+  const wrap = render => () => {
+    // Print rebuilds only the selected static source comparison. A valid
+    // download fallback stays screen-only; a stale selection is neutral.
+    const live = currentView();
+    if (!live) { stale(); return neutralPrint(); }
+    try {
       render();
       drawDpwhTargetChronology(id("printDossier"),d,live,true);
     } catch {
@@ -6061,6 +6151,7 @@ function drawProjectInspector(d, chronology = typeof dpwhChronologyView === "fun
   const container = id("dpwhInspector");
   if (!container) return;
   container.resetDpwhChronologyLocator?.();
+  container.resetDpwhTargetChronologyLocator?.();
   container.dpwhChronologyIntent = null;
   container.dpwhTargetChronologyIntent = null;
   container.replaceChildren();
