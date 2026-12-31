@@ -466,6 +466,17 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 #awardRepeatedFingerprintAuditDetail .source-locator-save{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #awardRepeatedFingerprintAuditDetail .source-locator-output label{display:block}
 #awardRepeatedFingerprintAuditDetail .source-locator-json{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:4px;font:inherit;font-family:monospace;resize:vertical}
+#awardLineItemBudgetAudit{margin:0 0 12px;min-width:0;overflow-wrap:anywhere}
+#awardLineItemBudgetAudit summary,#awardLineItemBudgetAudit button,#awardLineItemBudgetAuditSearch{min-height:44px}
+#awardLineItemBudgetAudit button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#awardLineItemBudgetAuditSearch{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:4px 0 12px}
+#awardLineItemBudgetAuditPicker,#awardLineItemBudgetAuditResults,#awardLineItemBudgetAuditDetail,.award-line-budget-fields,.award-line-budget-amounts,.award-line-budget-citations,.award-line-budget-occurrence-list{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.award-line-budget-fields,.award-line-budget-amounts{display:block;margin:8px 0}
+.award-line-budget-fields dt,.award-line-budget-amounts dt{font-weight:600;font-size:.85rem;margin-top:10px}
+.award-line-budget-fields dd,.award-line-budget-amounts dd{margin:2px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.award-line-budget-raw,.award-line-budget-citations strong,.award-line-budget-difference{white-space:pre-wrap;overflow-wrap:anywhere}
+.award-line-budget-difference{font-weight:600}
+.award-line-budget-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
 #awardContractPeriodAudit{margin:0 0 12px;overflow-wrap:anywhere}
 #awardContractPeriodAudit summary{min-height:44px}
 #awardContractPeriodAuditPicker{margin-bottom:12px}
@@ -895,6 +906,17 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
       <input type="search" id="awardRepeatedFingerprintAuditSearch" autocomplete="off" spellcheck="false" aria-controls="awardRepeatedFingerprintAuditResults awardRepeatedFingerprintAuditDetail">
       <div id="awardRepeatedFingerprintAuditResults" aria-live="polite"></div>
       <div id="awardRepeatedFingerprintAuditDetail" hidden></div>
+    </div>
+  </details>
+  <details class="brief-details" id="awardLineItemBudgetAudit" hidden>
+    <summary>Recorded Award amount above Item Budget (within notice ABC)</summary>
+    <p class="small">Compare three recorded same-row amount roles for an eligible Award and numbered line. Other recorded budgeted lines supply count-only context, not a verified allocation. No anomaly score is needed.</p>
+    <p id="awardLineItemBudgetAuditStatus" aria-live="polite"></p>
+    <div id="awardLineItemBudgetAuditPicker" hidden>
+      <label for="awardLineItemBudgetAuditSearch">Search exact Award reference (leave blank to browse all comparison occurrences)</label>
+      <input type="search" id="awardLineItemBudgetAuditSearch" autocomplete="off" spellcheck="false" aria-controls="awardLineItemBudgetAuditResults awardLineItemBudgetAuditDetail">
+      <div id="awardLineItemBudgetAuditResults" aria-live="polite"></div>
+      <div id="awardLineItemBudgetAuditDetail" hidden></div>
     </div>
   </details>
   <details class="brief-details" id="awardContractPeriodAudit">
@@ -2672,7 +2694,7 @@ window.addEventListener("beforeprint", () => {
   }
   const workspace = id("evidence");
   if (!workspace.hidden && selectedEvidence && workspace.printIntent === selectedEvidence &&
-      !id("tenderClockAudit").open && !id("tenderClosingDateAudit").open && !id("tenderProcurementModeAudit")?.open && !id("tenderLineItemQuantityAudit")?.open && !id("tenderLineItemBudgetAudit")?.open && !id("tenderLineItemNoticeBudgetAudit")?.open && !id("awardContractPeriodAudit")?.open && !id("awardPublicationChronologyAudit")?.open && !id("awardNtpChronologyAudit")?.open && !id("awardNtpContractEndChronologyAudit")?.open && !id("awardRepeatedFingerprintAudit")?.open && !id("sourceAmountSyntaxAudit")?.open && !id("sourceAmountConflictAudit")?.open && !id("awardeeNameConflictAudit")?.open && !id("tenderNoticeOrderAudit")?.open && !id("awardTenderChronologyAudit")?.open && !id("awardNoticeBudgetAudit")?.open && !id("awardBidReferenceAudit")?.open && !id("awardStatusContext")?.open && !id("sourceAuditIndex")?.open) {
+      !id("tenderClockAudit").open && !id("tenderClosingDateAudit").open && !id("tenderProcurementModeAudit")?.open && !id("tenderLineItemQuantityAudit")?.open && !id("tenderLineItemBudgetAudit")?.open && !id("tenderLineItemNoticeBudgetAudit")?.open && !id("awardContractPeriodAudit")?.open && !id("awardPublicationChronologyAudit")?.open && !id("awardNtpChronologyAudit")?.open && !id("awardNtpContractEndChronologyAudit")?.open && !id("awardRepeatedFingerprintAudit")?.open && !id("awardLineItemBudgetAudit")?.open && !id("sourceAmountSyntaxAudit")?.open && !id("sourceAmountConflictAudit")?.open && !id("awardeeNameConflictAudit")?.open && !id("tenderNoticeOrderAudit")?.open && !id("awardTenderChronologyAudit")?.open && !id("awardNoticeBudgetAudit")?.open && !id("awardBidReferenceAudit")?.open && !id("awardStatusContext")?.open && !id("sourceAuditIndex")?.open) {
     drawEvidenceReport(id("printDossier"), selectedEvidence, true);
   } else {
     neutralPrint();
@@ -3277,6 +3299,7 @@ function selectTab(tab, focus = false, {skipInfrastructureRender = false} = {}) 
       id("awardNtpChronologyAudit")?.resetSourceLocators?.();
       id("awardNtpContractEndChronologyAudit")?.resetSourceLocators?.();
       id("awardRepeatedFingerprintAudit")?.resetRepeatedAwardFingerprint?.();
+      id("awardLineItemBudgetAudit")?.resetAwardLineItemBudget?.();
       id("tenderProcurementModeAudit")?.resetSourceLocators?.();
       id("tenderLineItemQuantityAudit")?.resetSourceLocators?.();
       id("tenderLineItemBudgetAudit")?.resetSourceLocators?.();
@@ -9018,6 +9041,549 @@ function renderAwardRepeatedFingerprintAudit(){
 }
 /* ---------- END SOURCE-ONLY REPEATED AWARD FINGERPRINT AUDIT ---------- */
 
+/* ---------- SOURCE-ONLY AWARD LINE-ITEM BUDGET AUDIT ---------- */
+function awardLineItemBudgetGuidance(){
+  return {"reviewer_check":"Locate the cited Award notice and exact original extract and logical data row (header excluded). Check the complete retained same-Award and same-digest Bid/numbered-line scope against that original, including the other recorded budgeted lines. Compare the notice's approved item or lot budget schedule and amendments with the BAC decision, notice of award, per-item Contract Number, signed order/contract and any re-award, correction or subsequent documentation. Check actual payments separately.","limitations":"A lead compares three distinct recorded positive amount roles on one decoded source row: the Contract Amount is numerically greater than the Item Budget but no greater than the recorded notice ABC. At least two distinct numbered lines have coherent, positive recorded Item Budgets in that digest, each individually no greater than the recorded notice ABC. The selected Award has one recorded Bid and numbered line in its complete consistent retained decoded scope, with literal Posted labels. The other recorded budgeted-line count is a count of distinct known line numbers, not a sum of budgets or a claim about complete official notice or actual contract allocation. No amounts or quantities are summed, multiplied or treated as unit prices; recorded Quantity is the notice/item requirement, not a quantity awarded, ordered, delivered or paid. Per-item Contract Number, Award Type and Reason for Award are not mapped in these extracts. Matching Awardee Organization Name text does not verify supplier identity. A recorded Contract Amount is not a payment; Posted is a recorded source label, not current notice status. A discrepancy does not establish the same awarded lot, the operative budget, actual allocation, active obligations, overpayment, overpricing, legal noncompliance or corruption. Other valid recorded Awards are not combined or treated as net obligations. Archive counts, header, alias and exact-cell consistency do not authenticate the source or independently prove complete original Award or Bid/line scope. National logical-record counts bound citations, not national procurement coverage or incidence. Import times locate observations, not award, posting or amendment times. Release aliases add citations, not distinct lines or independent comparisons. Different digests are separate extract observations, not independent misconduct cases. Assessed at-or-below-item and above-notice-ABC categories describe only the narrow recorded amount comparison, not clearance. Missing, conflicting, unattested, unassessed or unlisted cases are not cleared."};
+}
+function readAwardLineItemBudgetAudit(report,binding,modelInputs){
+  // This checks the bounded embedded report and its private-build metadata,
+  // not the authenticity of HTML, the original extract, or the omitted cells.
+  const rec=o=>o!==null && typeof o==="object" && !Array.isArray(o);
+  const keys=(o,wanted)=>rec(o) && Object.keys(o).length===wanted.length && wanted.every(k=>Object.hasOwn(o,k));
+  const sha=s=>typeof s==="string" && s.length===64 && !/[^0-9a-f]/.test(s);
+  const pos=s=>typeof s==="string" && s.length<=8388608 && /^[1-9][0-9]*(?![\s\S])/.test(s);
+  const nat=n=>Number.isSafeInteger(n) && n>=0;
+  const count=n=>nat(n) && n<=268435456;
+  const cmp=(a,b)=>a<b?-1:a>b?1:0;
+  const order=(a,b)=>a.length-b.length || cmp(a,b);
+  const equal=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
+  const release=s=>typeof s==="string" && /^20[0-9]{2}Q[1-4](?![\s\S])/.test(s);
+  const asciiSize=o=>{const encoded=JSON.stringify(o);let size=encoded.length;for(let i=0;i<encoded.length;i++)if(encoded.charCodeAt(i)>=127)size+=5;return size;};
+  const literal=s=>typeof s==="string" && s.length<=8388608 && !/[\u0000-\u0008\u000b-\u000c\u000e-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890-\u0891\u08e2\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ud800-\udfff\ufeff\ufff9-\ufffb\ufffd\u{110bd}\u{110cd}\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0001}\u{e0020}-\u{e007f}]/u.test(s);
+  const trim=s=>s.replace(/^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/gu,"");
+  const dates=s=>{
+    const m=/^[ \t]*([0-9]{1,2})\/([0-9]{1,2})\/([0-9]{4})(?:[ \t]+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?(?:[ \t]+(AM|PM))?)?[ \t]*(?![\s\S])/i.exec(s);
+    if(!m)return false;
+    const [,d,mo,y,h,min,sec,ampm]=m,year=+y;
+    const last=[31,year%4===0&&(year%100!==0||year%400===0)?29:28,31,30,31,30,31,31,30,31,30,31][+mo-1];
+    return year>0 && +d>0 && +d<=last && (h===undefined || (+min<60 && +(sec||0)<60 && (ampm?+h>=1&&+h<=12:+h<24)));
+  };
+  const fields=repeatedAwardFingerprintFields(), guidance=awardLineItemBudgetGuidance();
+  const mapped=("buyer buyer_region buyer_province buyer_city bid_reference solicitation_number notice_title classification procurement_mode "+
+    "business_category procurement_category funding_source funding_instrument applicable_procurement_rules approved_budget_php published_date "+
+    "closing_date area_of_delivery contract_duration delivery_period calendar_type line_item_number item_name quantity unit_of_measure "+
+    "item_budget_php bid_notice_status award_reference award_title award_published_date award_date contract_amount_php award_notice_status "+
+    "notice_to_proceed_date contract_effectivity_date contract_end_date awardee").split(" ");
+  const optional=new Set(["solicitation_number","business_category","procurement_category","applicable_procurement_rules",
+    "contract_duration","delivery_period","calendar_type"]);
+  const context=["solicitation_number","notice_title","classification","procurement_mode","item_name","unit_of_measure","award_title","awardee"];
+  const notice=["buyer","bid_reference","solicitation_number","notice_title","classification","procurement_mode","approved_budget_php","published_date","closing_date"];
+  const lineFields=["line_item_number","item_name","quantity","unit_of_measure","item_budget_php"];
+  if(!keys(report,["schema_version","status","coverage","leads","reviewer_check","limitations"]) ||
+      report.schema_version!==1 || report.reviewer_check!==guidance.reviewer_check ||
+      report.limitations!==guidance.limitations || !Array.isArray(report.leads) || report.leads.length>20000) return null;
+  if(!keys(binding,["schema","provenance_sha256","observation_sha256","model_provenance_text_sha256","model_observation_text_sha256","editions"]) ||
+      binding.schema!=="award-line-item-budget-binding/v1" ||
+      !["provenance_sha256","observation_sha256","model_provenance_text_sha256","model_observation_text_sha256"].every(k=>sha(binding[k])) ||
+      !keys(modelInputs,["schema","data","scoring_code"]) || modelInputs.schema!=="bantay-kontrata-model-inputs-v1" ||
+      !rec(modelInputs.data) || Object.keys(modelInputs.data).length>256 ||
+      !Object.entries(modelInputs.data).every(([path,pin])=>sha(pin) &&
+        (["tagum_awards.csv","tagum_dpwh.csv","tagum_barangays.geojson","provenance.json"].includes(path) ||
+         /^official\/[A-Za-z0-9_-]+\.(?:csv|json|jsonl)(?![\s\S])/.test(path))) ||
+      !keys(modelInputs.scoring_code,["integration.py","screen.py","tender_screen.py","xai_engine.py"]) ||
+      !Object.values(modelInputs.scoring_code).every(sha) ||
+      !Object.hasOwn(modelInputs.data,"official/provenance.json") || !Object.hasOwn(modelInputs.data,"official/source_observations.jsonl") ||
+      modelInputs.data["official/provenance.json"]!==binding.model_provenance_text_sha256 ||
+      modelInputs.data["official/source_observations.jsonl"]!==binding.model_observation_text_sha256 ||
+      !Array.isArray(binding.editions) || !binding.editions.length || binding.editions.length>10000) return null;
+  const validators=makeTenderSourceValidators(), amounts=makeTenderLineItemValidators();
+  const awardeeNameKey=renderAwardeeNameConflictAudit(true);
+  const manifest=new Map(), digests=new Map(), decoded="decoded_source_cells", legacy="legacy_csv_projection";
+  let previousEdition="",decodedRows=0,legacyRows=0;
+  for(const entry of binding.editions){
+    if(!keys(entry,["release","source_sha256","value_origin","retained_rows","national_records","raw_field_count","unavailable_optional_fields","observed_at"]) ||
+        !release(entry.release) || !sha(entry.source_sha256) || !count(entry.retained_rows) ||
+        (entry.national_records!==null && (!nat(entry.national_records) || entry.national_records<entry.retained_rows))) return null;
+    const key=entry.release+"|"+entry.source_sha256;
+    if(key<=previousEdition) return null;
+    previousEdition=key; manifest.set(key,entry);
+    const absent=entry.unavailable_optional_fields, width=entry.raw_field_count, national=entry.national_records;
+    if(entry.value_origin===legacy){
+      if(absent!==null || width!==null || entry.observed_at!==null) return null;
+      legacyRows+=entry.retained_rows;
+      if(!count(legacyRows))return null;
+      continue;
+    }
+    if(entry.value_origin!==decoded || !validators.validStamp(entry.observed_at) ||
+        (absent!==null && (!Array.isArray(absent) || absent.length>optional.size ||
+          absent.some(k=>!optional.has(k)) || !equal(absent,mapped.filter(k=>absent.includes(k))))) ||
+        (width!==null && (!nat(width) || width<=0 || width<mapped.length-(absent===null?optional.size:absent.length)))) return null;
+    decodedRows+=entry.retained_rows;
+    if(!count(decodedRows)) return null;
+    let scope=digests.get(entry.source_sha256);
+    if(!scope){
+      scope={count:entry.retained_rows,national:null,width:null,absent:null,releases:new Set(),attested:true};
+      digests.set(entry.source_sha256,scope);
+    }
+    if(scope.count!==entry.retained_rows ||
+        (scope.national!==null && national!==null && scope.national!==national) ||
+        (scope.width!==null && width!==null && scope.width!==width) ||
+        (scope.absent!==null && absent!==null && !equal(scope.absent,absent))) return null;
+    if(national!==null)scope.national=national;
+    if(width!==null)scope.width=width;
+    if(absent!==null)scope.absent=absent;
+    scope.releases.add(entry.release);
+    if(national===null || absent===null || width===null || width!==mapped.length-absent.length || absent.includes("solicitation_number"))
+      scope.attested=false;
+  }
+  if(asciiSize(binding)>1048576 || !count(decodedRows+legacyRows)) return null;
+  let physical=0,eligiblePhysical=0,attestedRows=0,unattestedRows=0;
+  for(const scope of digests.values()){
+    if(scope.width!==null && scope.absent!==null && scope.width<mapped.length-scope.absent.length) return null;
+    physical+=scope.count;
+    const rows=scope.count*scope.releases.size;
+    if(scope.attested){eligiblePhysical+=scope.count;attestedRows+=rows;} else unattestedRows+=rows;
+  }
+  const rowCounts=["unusable_award_rows","header_unattested_award_rows","nonposted_award_rows","unresolved_award_rows",
+    "incomplete_fingerprint_award_rows","complete_fingerprint_award_rows"];
+  const allCounts=["source_rows","decoded_rows","legacy_rows",...rowCounts,"bound_awards","ambiguous_awards","assessed_awards",
+    "unassessed_awards","bound_digest_awards","ambiguous_digest_awards","unassessed_digest_awards","assessed_digest_awards",
+    "scope_veto_digest_awards","insufficient_budgeted_lines_digest_awards","at_or_below_item_budget_digest_awards",
+    "above_notice_abc_digest_awards","flagged_digest_awards","flagged_awards","flagged_bid_line_pairs","flagged_tenders"];
+  const c=report.coverage, leads=report.leads;
+  if(!keys(c,allCounts) || !allCounts.every(k=>count(c[k])) ||
+      c.decoded_rows!==decodedRows || c.legacy_rows!==legacyRows || c.source_rows!==decodedRows+legacyRows ||
+      decodedRows!==rowCounts.reduce((n,k)=>n+c[k],0) ||
+      c.bound_awards!==c.assessed_awards+c.ambiguous_awards+c.unassessed_awards ||
+      c.bound_awards>c.bound_digest_awards || c.bound_digest_awards>Math.min(physical,decodedRows-c.unusable_award_rows) ||
+      (c.bound_digest_awards===0)!==(c.bound_awards===0) ||
+      c.bound_digest_awards!==c.assessed_digest_awards+c.ambiguous_digest_awards+c.unassessed_digest_awards ||
+      c.ambiguous_awards>c.ambiguous_digest_awards || (c.ambiguous_awards===0)!==(c.ambiguous_digest_awards===0) ||
+      c.unassessed_awards>c.unassessed_digest_awards ||
+      c.header_unattested_award_rows>unattestedRows || unattestedRows-c.header_unattested_award_rows>c.unusable_award_rows ||
+      c.nonposted_award_rows+c.unresolved_award_rows+c.incomplete_fingerprint_award_rows+c.complete_fingerprint_award_rows>attestedRows ||
+      c.assessed_awards>c.assessed_digest_awards || c.assessed_digest_awards>Math.min(eligiblePhysical,c.complete_fingerprint_award_rows,c.bound_digest_awards) ||
+      (c.assessed_digest_awards===0)!==(c.assessed_awards===0) ||
+      c.scope_veto_digest_awards+c.insufficient_budgeted_lines_digest_awards>c.unassessed_digest_awards ||
+      c.flagged_digest_awards!==leads.length ||
+      c.assessed_digest_awards!==c.at_or_below_item_budget_digest_awards+c.above_notice_abc_digest_awards+c.flagged_digest_awards ||
+      c.flagged_awards>Math.min(c.assessed_awards,c.flagged_digest_awards) ||
+      c.assessed_awards-c.flagged_awards>c.assessed_digest_awards-c.flagged_digest_awards ||
+      c.bound_awards-c.flagged_awards>c.bound_digest_awards-c.flagged_digest_awards ||
+      (c.header_unattested_award_rows>0 && c.unassessed_awards===0) ||
+      c.flagged_tenders>c.flagged_bid_line_pairs || c.flagged_bid_line_pairs>c.flagged_digest_awards ||
+      report.status!==(c.assessed_digest_awards?"assessed":"unavailable")) return null;
+
+  const byCase=new Map(), bySelection=new Map(), occurrences=[], seenAnchors=new Set(),
+    awardContexts=new Map(), noticeContexts=new Map(), lineContexts=new Map(), bidLines=new Set(), tenders=new Set(),
+    citationsByEdition=new Map(), supportingScopes=new Map();
+  function consistent(index,key,value){
+    const old=index.get(key);
+    if(old!==undefined)return equal(old,value);
+    index.set(key,value);return true;
+  }
+  // Amounts are canonical positive decimal strings. Subtract one ASCII
+  // digit at a time within the bounded payload, never coerce a whole amount
+  // to Number or BigInt (the source parser has no floating/digit ceiling).
+  function difference(larger,smaller){
+    if(order(larger,smaller)<=0)return null;
+    const digits=new Uint8Array(larger.length);
+    let borrow=0,j=smaller.length-1;
+    for(let i=larger.length-1;i>=0;i--,j--){
+      const value=larger.charCodeAt(i)-48-(j>=0?smaller.charCodeAt(j)-48:0)-borrow;
+      borrow=value<0?1:0;
+      digits[i]=48+value+10*borrow;
+    }
+    let start=0;
+    while(start<digits.length-1 && digits[start]===48)start++;
+    const chunks=[];
+    for(let i=start;i<digits.length;i+=8192)chunks.push(String.fromCharCode(...digits.subarray(i,i+8192)));
+    return chunks.join("");
+  }
+  let previousLead=null,totalCitations=0,totalChars=0,physicalCitations=0;
+  for(const lead of leads){
+    if(!keys(lead,["case_id","award_reference","tender_case_id","bid_reference","line_item_number","source_sha256","status",
+        "fingerprint_fields","other_recorded_budgeted_line_count","item_budget_centavos","contract_amount_centavos",
+        "approved_budget_centavos","difference_centavos","raw_cells","observations"]) ||
+        lead.status!=="recorded_award_above_item_budget_within_notice_abc")return null;
+    const award=lead.award_reference,bid=lead.bid_reference,line=lead.line_item_number,digest=lead.source_sha256,scope=digests.get(digest);
+    if(!pos(award) || lead.case_id!=="philgeps:award:"+award || !pos(bid) || !pos(line) ||
+        lead.tender_case_id!=="philgeps:tender:"+bid || !scope?.attested ||
+        (previousLead && (order(award,previousLead.award_reference)||cmp(digest,previousLead.source_sha256))<=0))return null;
+    const key=lead.case_id+"|"+digest;
+    if(bySelection.has(key))return null;
+    const fingerprint=mapped.filter(k=>k!=="award_reference" && !scope.absent.includes(k));
+    const cells=lead.raw_cells,rows=lead.observations,other=lead.other_recorded_budgeted_line_count;
+    if(!Array.isArray(lead.fingerprint_fields) || !equal(lead.fingerprint_fields,fingerprint) ||
+        !fields.every(k=>fingerprint.includes(k)) || !keys(cells,fields) ||
+        !fields.every(k=>typeof cells[k]==="string" && cells[k].length<=8388608) ||
+        !count(other) || other<1 || other>=scope.count ||
+        !Array.isArray(rows) || !rows.length || rows.length>100000-totalCitations ||
+        !["item_budget_centavos","contract_amount_centavos","approved_budget_centavos","difference_centavos"].every(k=>pos(lead[k])))return null;
+    // Do not perform expensive raw-cell parsers or subtraction for a body
+    // whose unescaped strings alone exceed the whole report's exact cap.
+    const minimum=fields.reduce((n,k)=>n+cells[k].length,0)+award.length+bid.length+line.length+
+      lead.case_id.length+lead.tender_case_id.length+lead.item_budget_centavos.length+
+      lead.contract_amount_centavos.length+lead.approved_budget_centavos.length+lead.difference_centavos.length;
+    if(minimum>8388608-totalChars || !fields.every(k=>literal(cells[k])) ||
+        trim(cells.buyer).toUpperCase()!=="CITY OF TAGUM, DAVAO DEL NORTE" ||
+        repeatedAwardReference(cells.bid_reference)!==bid || cells.line_item_number!==line || cells.award_notice_status!=="Posted" ||
+        !context.every(k=>validators.usable(cells[k])) || !awardeeNameKey(cells.awardee) || !amounts.quantity(cells.quantity) ||
+        !["published_date","closing_date","award_date","award_published_date"].every(k=>dates(cells[k])))return null;
+    const item=amounts.recordedBudget(cells.item_budget_php),contract=amounts.recordedBudget(cells.contract_amount_php),
+      abc=amounts.recordedBudget(cells.approved_budget_php);
+    if(!pos(item) || !pos(contract) || !pos(abc) || order(item,contract)>=0 || order(contract,abc)>0 ||
+        lead.item_budget_centavos!==item || lead.contract_amount_centavos!==contract || lead.approved_budget_centavos!==abc ||
+        lead.difference_centavos!==difference(contract,item))return null;
+    const bidKey=digest+"|"+bid,lineKey=bidKey+"|"+line;
+    if(!consistent(awardContexts,award,[...fingerprint,...fields.map(k=>cells[k])]) ||
+        !consistent(noticeContexts,bidKey,notice.map(k=>cells[k])) ||
+        !consistent(lineContexts,lineKey,lineFields.map(k=>cells[k])))return null;
+    let support=supportingScopes.get(bidKey);
+    if(!support){
+      support={digest,total:other+1,lines:new Set()};
+      supportingScopes.set(bidKey,support);
+    }
+    if(support.total!==other+1)return null;
+    support.lines.add(line);
+    if(support.lines.size>support.total)return null;
+
+    let previousRow=null,rowMinimum=minimum;
+    const physicalRows=new Map();
+    for(const row of rows){
+      totalCitations++;
+      if(!keys(row,["source_release","source_sha256","source_record_number","observed_at","raw_award_reference"]) ||
+          row.source_sha256!==digest || !release(row.source_release) || !pos(row.source_record_number) ||
+          !literal(row.raw_award_reference) || repeatedAwardReference(row.raw_award_reference)!==award)return null;
+      rowMinimum+=row.raw_award_reference.length+row.source_record_number.length+digest.length;
+      if(rowMinimum>8388608-totalChars)return null;
+      const editionKey=row.source_release+"|"+digest,entry=manifest.get(editionKey),n=row.source_record_number,anchor=editionKey+"|"+n;
+      if(!entry || entry.value_origin!==decoded || !scope.releases.has(entry.release) || row.observed_at!==entry.observed_at ||
+          entry.national_records===null || order(n,String(entry.national_records))>0 || seenAnchors.has(anchor) ||
+          (previousRow && (cmp(row.source_release,previousRow.source_release)||order(n,previousRow.source_record_number))<=0))return null;
+      previousRow=row;seenAnchors.add(anchor);
+      const ct=(citationsByEdition.get(editionKey)||0)+1;
+      if(ct>entry.retained_rows)return null;
+      citationsByEdition.set(editionKey,ct);
+      let original=physicalRows.get(n);
+      if(!original){
+        original={raw:row.raw_award_reference,aliases:new Set()};
+        physicalRows.set(n,original);
+      }
+      if(original.raw!==row.raw_award_reference || original.aliases.has(row.source_release))return null;
+      original.aliases.add(row.source_release);
+    }
+    if(Array.from(physicalRows.values()).some(row=>row.aliases.size!==scope.releases.size))return null;
+    physicalCitations+=physicalRows.size;
+    totalChars+=asciiSize(lead);
+    if(totalChars>8388608)return null;
+    bySelection.set(key,lead);occurrences.push(lead);
+    let matches=byCase.get(lead.case_id);
+    if(!matches){matches=[];byCase.set(lead.case_id,matches);}
+    matches.push(lead);previousLead=lead;bidLines.add(bid+"|"+line);tenders.add(bid);
+  }
+  // Even a supporting line whose cells are not in this report occupies a
+  // distinct retained physical row within its Bid and digest. It can also
+  // be a non-lead Award membership, so do not double-count those two bounds.
+  const neededByDigest=new Map();
+  for(const support of supportingScopes.values()){
+    const needed=(neededByDigest.get(support.digest)||0)+support.total-support.lines.size;
+    if(needed>digests.get(support.digest).count)return null;
+    neededByDigest.set(support.digest,needed);
+  }
+  let aliasSupportRows=0;
+  for(const [key,entry] of manifest){
+    if(entry.value_origin!==decoded)continue;
+    const needed=neededByDigest.get(entry.source_sha256)||0;
+    if((citationsByEdition.get(key)||0)+needed>entry.retained_rows)return null;
+    aliasSupportRows+=needed;
+  }
+  // Supporting rows may be other complete Awards (Posted or known nonposted)
+  // or genuine Tender-only rows with no Award ID, not incomplete/unattested
+  // numbered lines. Use only a conservative capacity, not an inferred roster.
+  const supportCapacity=c.complete_fingerprint_award_rows+c.nonposted_award_rows+c.unusable_award_rows-
+    (unattestedRows-c.header_unattested_award_rows);
+  if(totalCitations+aliasSupportRows>supportCapacity || totalCitations>c.complete_fingerprint_award_rows ||
+      physicalCitations+c.assessed_digest_awards-c.flagged_digest_awards>eligiblePhysical ||
+      physicalCitations+c.bound_digest_awards-c.flagged_digest_awards>physical ||
+      totalCitations+c.assessed_digest_awards-c.flagged_digest_awards>c.complete_fingerprint_award_rows ||
+      totalCitations+c.bound_digest_awards-c.flagged_digest_awards>decodedRows-c.unusable_award_rows ||
+      awardContexts.size!==c.flagged_awards || bidLines.size!==c.flagged_bid_line_pairs || tenders.size!==c.flagged_tenders)return null;
+  return {coverage:c,byCase,bySelection,occurrences};
+}
+
+function renderAwardLineItemBudgetAudit(){
+  const prefix="awardLineItemBudgetAudit",panel=id(prefix);
+  if(!panel)return;
+  const status=id(prefix+"Status"),picker=id(prefix+"Picker"),search=id(prefix+"Search"),
+    results=id(prefix+"Results"),detail=id(prefix+"Detail"),workspace=id("evidence"),summary=panel.querySelector("summary");
+  const fieldKey="award_line_item_budget_audit",bindingKey="award_line_item_budget_binding";
+  panel.resetAwardLineItemBudget?.();
+  const instance={},owner=data,snapshot=data.snapshot_id,report=data[fieldKey],binding=data[bindingKey],
+    modelInputs=data.model_inputs,modelData=modelInputs?.data,modelCode=modelInputs?.scoring_code;
+  panel.awardLineItemBudgetInstance=instance;
+  panel.resetAwardLineItemBudget=null;panel.ontoggle=null;panel.onfocusin=null;
+  search.oninput=null;search.onchange=null;if(summary)summary.onclick=null;
+  picker.hidden=true;search.value="";results.replaceChildren();detail.replaceChildren();status.textContent="";
+  const privateView=()=>typeof publicReviewDemo!=="undefined" && publicReviewDemo===false;
+  panel.hidden=!privateView() || (!Object.hasOwn(owner,fieldKey) && !Object.hasOwn(owner,bindingKey));
+  if(panel.hidden){panel.open=false;return;}
+  const unavailable="Award and Item Budget comparison unavailable: incomplete, unsupported or inconsistent private report. No conclusion follows.";
+  const literal=(tag,text="",cls="")=>{
+    const el=node(tag,"",cls);el.textContent=text;return el;
+  };
+  const sha=s=>typeof s==="string" && s.length===64 && !/[^0-9a-f]/.test(s);
+  let view=null;
+  try{if(sha(snapshot))view=readAwardLineItemBudgetAudit(report,binding,modelInputs);}catch{}
+  if(!view){status.textContent=unavailable;return;}
+  // Accepted private JSON is immutable for this view. The bounded index is
+  // reused for exact Award lookup; no full report scans on input or printing.
+  function freeze(value){
+    if(value!==null && typeof value==="object"){
+      for(const child of Object.values(value))freeze(child);
+      Object.freeze(value);
+    }
+  }
+  freeze(report);freeze(binding);
+  const descriptorData=Object.entries(modelData),descriptorCode=Object.entries(modelCode);
+  const unchangedMap=(map,entries)=>Object.keys(map).length===entries.length &&
+    entries.every(([key,pin])=>Object.hasOwn(map,key) && map[key]===pin);
+  const c=view.coverage,guidance=awardLineItemBudgetGuidance(),pageSize=20,amounts=makeTenderLineItemValidators();
+  const title="Recorded Award amount above Item Budget (within notice ABC)";
+  const statusText=(report.status==="assessed"?"Compared ":"No comparable digest-Award scope. Assessed ")+
+    c.assessed_digest_awards+" digest-Award memberships ("+c.assessed_awards+" distinct Awards); "+
+    c.flagged_digest_awards+" recorded line-budget comparison leads covering "+c.flagged_awards+" distinct Awards. "+
+    "Other assessed memberships: "+c.at_or_below_item_budget_digest_awards+" at or below Item Budget and "+
+    c.above_notice_abc_digest_awards+" above notice ABC. "+c.bound_awards+" bound Awards; "+c.ambiguous_awards+
+    " ambiguous and "+c.unassessed_awards+" unassessed. Digest-Award memberships: "+c.ambiguous_digest_awards+" ambiguous, "+
+    c.unassessed_digest_awards+" unassessed (including "+c.scope_veto_digest_awards+" scope vetoes and "+
+    c.insufficient_budgeted_lines_digest_awards+" with insufficient recorded budgeted lines). "+
+    c.decoded_rows+" decoded and "+c.legacy_rows+" legacy retained rows (release aliases count as rows). "+
+    "These are source-comparison counts, not findings. Missing or unlisted Awards are not cleared by this check.";
+  status.textContent=statusText;
+  if(!view.occurrences.length)return;
+  picker.hidden=false;
+  let generation=0,query="",resultPage=0,activeLead=null,citationPage=0;
+  const owned=()=>panel.awardLineItemBudgetInstance===instance;
+  const currentOwner=()=>owned() && privateView() && data===owner && data.snapshot_id===snapshot &&
+    owner[fieldKey]===report && owner[bindingKey]===binding && owner.model_inputs===modelInputs &&
+    modelInputs.schema==="bantay-kontrata-model-inputs-v1" && modelInputs.data===modelData && modelInputs.scoring_code===modelCode &&
+    Object.keys(modelInputs).length===3 && Object.hasOwn(modelInputs,"schema") && Object.hasOwn(modelInputs,"data") &&
+    Object.hasOwn(modelInputs,"scoring_code") && unchangedMap(modelData,descriptorData) && unchangedMap(modelCode,descriptorCode) &&
+    modelData["official/provenance.json"]===binding.model_provenance_text_sha256 &&
+    modelData["official/source_observations.jsonl"]===binding.model_observation_text_sha256 &&
+    id("evidence")===workspace && id(prefix)===panel && id(prefix+"Status")===status &&
+    id(prefix+"Picker")===picker && id(prefix+"Search")===search && id(prefix+"Results")===results &&
+    id(prefix+"Detail")===detail && status.textContent===statusText && workspace.contains(panel) && panel.contains(status) &&
+    panel.contains(picker) && picker.contains(search) && picker.contains(results) && picker.contains(detail);
+  const visible=el=>el.isConnected && !el.hidden && !el.closest?.("[hidden]") &&
+    (typeof el.getClientRects!=="function" || el.getClientRects().length>0);
+  const active=()=>currentOwner() && !workspace.hidden && !panel.hidden && panel.open && !picker.hidden &&
+    visible(panel) && visible(status) && visible(picker) && visible(search) && !search.disabled;
+  function retire(){
+    generation++;workspace.printIntent=null;results.replaceChildren();detail.replaceChildren();
+    activeLead=null;citationPage=0;
+  }
+  function fail(){
+    if(!owned())return;
+    retire();picker.hidden=true;status.textContent=unavailable;
+    if(!privateView()){panel.hidden=true;panel.open=false;search.value="";}
+  }
+  // Exact static DOM proof for this screen-only page. No dynamic locator
+  // subtrees are admitted. Native text nodes are checked individually; the
+  // reduced element-only test DOM exposes generated own text as a prefix.
+  function treeProof(root){
+    const slots=[];
+    function ownText(el,children){
+      const tail=children.map(child=>child.textContent).join(""),text=el.textContent;
+      return text.endsWith(tail)?text.slice(0,text.length-tail.length):null;
+    }
+    function walk(el){
+      const children=Array.from(el.children),direct=el.nodeType===1 && el.childNodes?
+        Array.from(el.childNodes,n=>[n,n.nodeValue]):null;
+      slots.push({el,parent:el.parentElement,children,direct,text:direct===null?ownText(el,children):null,
+        cls:el.className,tag:el.tagName,id:el.id,hidden:el.hidden,disabled:el.disabled,type:el.type,
+        aria:el.getAttribute("aria-label"),role:el.getAttribute("role"),style:el.getAttribute("style"),
+        ariaHidden:el.getAttribute("aria-hidden"),selectionKey:el.dataset?.selectionKey,caseId:el.dataset?.caseId,
+        click:el.onclick,value:el.value});
+      for(const child of children)walk(child);
+    }
+    walk(root);
+    return ()=>slots.every(s=>{
+      const e=s.el;
+      if(!e.isConnected || e.parentElement!==s.parent || e.className!==s.cls || e.tagName!==s.tag ||
+          e.id!==s.id || e.hidden!==s.hidden || e.disabled!==s.disabled || e.type!==s.type ||
+          e.getAttribute("aria-label")!==s.aria || e.getAttribute("role")!==s.role ||
+          e.getAttribute("style")!==s.style || e.getAttribute("aria-hidden")!==s.ariaHidden ||
+          e.dataset?.selectionKey!==s.selectionKey || e.dataset?.caseId!==s.caseId || e.onclick!==s.click || e.value!==s.value ||
+          e.children.length!==s.children.length || !s.children.every((child,i)=>e.children[i]===child))return false;
+      if(s.direct!==null)return e.childNodes.length===s.direct.length &&
+        s.direct.every(([child,value],i)=>e.childNodes[i]===child && child.nodeValue===value);
+      return s.text!==null && ownText(e,s.children)===s.text;
+    });
+  }
+  function actionButton(label,cls,aria=label){
+    const el=literal("button",label,cls+" minor");el.type="button";el.setAttribute("aria-label",aria);return el;
+  }
+  function pageBar(target,kind,page,total,register,move){
+    const totalPages=Math.ceil(total/pageSize),bar=literal("div","","award-line-budget-pagination");
+    const from=page*pageSize+1,to=Math.min(total,(page+1)*pageSize);
+    bar.append(literal("span",kind+" "+from+"–"+to+" of "+total,"small"));
+    if(totalPages>1){
+      const prev=actionButton("Previous","award-line-budget-page","Previous "+kind.toLowerCase()+" page");
+      const next=actionButton("Next","award-line-budget-page","Next "+kind.toLowerCase()+" page");
+      prev.disabled=page===0;next.disabled=page+1===totalPages;
+      register(prev,()=>move(page-1));register(next,()=>move(page+1));bar.append(prev,next);
+    }
+    target.append(bar);
+  }
+  function pageActions(root,requestedQuery){
+    const epoch=generation;
+    let proof=()=>false;
+    function matches(button){
+      if(!owned() || generation!==epoch)return false;
+      let valid=false;
+      try{valid=active() && query===requestedQuery && search.value===requestedQuery &&
+        root.parentElement===picker && visible(root) && proof() && !!button && button.type==="button" &&
+        !button.disabled && visible(button) && root.contains(button);}catch{}
+      if(!valid)fail();
+      return valid;
+    }
+    return {register(button,callback){
+      button.onclick=()=>{if(matches(button)){workspace.printIntent=null;workspace.cancelSourceIndexReturn?.();callback();}};
+    },seal(){proof=treeProof(root);},matches};
+  }
+  const selectionKey=lead=>lead.case_id+"|"+lead.source_sha256;
+  const labelRef=s=>s.length<=48?s:s.slice(0,20)+"…"+s.slice(-12)+" ("+s.length+" digits)";
+  function drawResults(focus=false){
+    if(!currentOwner()){fail();return;}
+    retire();results.hidden=false;detail.hidden=true;
+    const ref=repeatedAwardSearch(query);
+    const listed=ref===null?[]:ref===""?view.occurrences:(view.byCase.get("philgeps:award:"+ref)||[]);
+    if(ref===null){
+      results.append(literal("p","Enter an exact positive Award reference or philgeps:award: identifier. Tender identifiers are not accepted.","small"));
+      return;
+    }
+    if(!listed.length){
+      results.append(literal("p","No recorded line-budget comparison lead is listed for this exact Award. This does not establish that it was assessed or cleared.","small"));
+      return;
+    }
+    resultPage=Math.min(resultPage,Math.ceil(listed.length/pageSize)-1);
+    results.append(literal("h3",ref===""?"Recorded Award comparison occurrences":"Recorded comparison occurrences for Award "+ref));
+    const actions=pageActions(results,query),list=literal("ul","","evidence-list award-line-budget-occurrence-list");
+    for(const lead of listed.slice(resultPage*pageSize,(resultPage+1)*pageSize)){
+      const key=selectionKey(lead),item=literal("li"),
+        button=actionButton("Inspect Award "+labelRef(lead.award_reference),"award-line-budget-occurrence",
+          "Inspect Award "+labelRef(lead.award_reference)+", Bid "+labelRef(lead.bid_reference)+
+          ", line "+labelRef(lead.line_item_number)+", source SHA-256 "+lead.source_sha256);
+      button.dataset.selectionKey=key;button.dataset.caseId=lead.case_id;
+      item.append(literal("strong","Award "+lead.award_reference+" · Bid "+lead.bid_reference+" · Line "+lead.line_item_number),
+        literal("p","Exact original extract SHA-256: "+lead.source_sha256,"source-comparison-id"),button);
+      actions.register(button,()=>{if(view.bySelection.get(key)===lead)openLead(lead,0,true);});
+      list.append(item);
+    }
+    results.append(list);
+    pageBar(results,"Occurrences",resultPage,listed.length,actions.register,p=>{resultPage=p;drawResults(true);});
+    actions.seal();
+    if(focus)list.querySelector("button")?.focus();
+  }
+  function drawAwardLineItemBudgetEvidence(target,lead,page,printed){
+    const from=page*pageSize,to=Math.min(from+pageSize,lead.observations.length);
+    const labels=["Procuring Entity (PE)","Recorded Bid Reference No.","Solicitation No.","Notice Title","Classification",
+      "Procurement Mode","Published Date (notice)","Closing Date","Approved Budget of the Contract (notice ABC)",
+      "Line Item No.","Item Name","Quantity (recorded notice/item requirement; not awarded quantity)","UOM","Item Budget",
+      "Award Title","Awardee Organization Name (recorded text)","Award Date","Published Date(Award)","Contract Amount",
+      "Award Notice Status (recorded)"];
+    target.append(literal("h3","Selected Award "+lead.award_reference,"award-line-budget-selected"),
+      literal("p","Exact typed Award: "+lead.case_id,"source-comparison-id"),
+      literal("p","Recorded Bid "+lead.bid_reference+" · Numbered line "+lead.line_item_number+
+        " (source context, not verified linkage or contractual lot)."),
+      literal("p","Exact original extract SHA-256: "+lead.source_sha256,"source-comparison-id"),
+      literal("p","Source stage provenance SHA-256: "+binding.provenance_sha256,"source-comparison-id"),
+      literal("p","Source stage observation archive SHA-256: "+binding.observation_sha256,"source-comparison-id"),
+      literal("p","Private build checked the staged evidence and input pins; the browser checks embedded consistency, not source authenticity."),
+      literal("h4","Exact numeric readings of three recorded same-row amount roles"),
+      literal("p","Original literal cell spellings are shown below. These are comparisons of recorded amounts, not summed budgets or payments.","small"));
+    const amountRoles=literal("dl","","award-line-budget-amounts");
+    for(const [label,cents] of [
+      ["Item Budget (recorded line budget; not a verified governing allocation)",lead.item_budget_centavos],
+      ["Contract Amount (recorded Award amount; not a payment)",lead.contract_amount_centavos],
+      ["Approved Budget of the Contract (recorded notice ABC)",lead.approved_budget_centavos]
+    ])amountRoles.append(literal("dt",label),literal("dd",amounts.exactPesos(cents)));
+    target.append(amountRoles,literal("p","Recorded difference (Contract Amount minus Item Budget): "+
+      amounts.exactPesos(lead.difference_centavos),"award-line-budget-difference"),
+      literal("p","This numerical difference is not overpayment, overpricing or a legal excess. "+
+        lead.other_recorded_budgeted_line_count+" other recorded distinct numbered lines have coherent positive Item Budgets in this file/Bid context. "+
+        "This is a count only; their raw cells and anchors are not supplied by this report. It does not establish separate approved allocations, complete schedules or actual obligations."),
+      literal("h4","Literal decoded source cells (selected displayed fields)"));
+    const fields=literal("dl","","award-line-budget-fields");
+    repeatedAwardFingerprintFields().forEach((k,i)=>fields.append(literal("dt",labels[i]),literal("dd",lead.raw_cells[k])));
+    target.append(fields,literal("p","All compared present mapped field names (other values are not displayed): "+lead.fingerprint_fields.join(", "),"small"),
+      literal("h4","Selected Award source anchors"),
+      literal("p","Citation positions "+(from+1)+"–"+to+" of "+lead.observations.length+
+        " listed citations for this Award in this digest. Source row ordinals exclude the header and precede Tagum filtering. "+
+        "Import times are observation metadata, not event, posting or amendment times.","small"));
+    const list=literal("ul","","evidence-list award-line-budget-citations");
+    for(const row of lead.observations.slice(from,to)){
+      const li=literal("li");
+      li.append(literal("strong","Edition "+row.source_release+" · Logical CSV data row "+row.source_record_number+" (header excluded)"),
+        literal("p","Source SHA-256: "+row.source_sha256,"source-comparison-id"),
+        literal("p","Raw Award Reference No.:","small"),literal("p",row.raw_award_reference,"award-line-budget-raw"),
+        literal("p","Imported observation: "+(row.observed_at===null?"not recorded":row.observed_at),"small"));
+      list.append(li);
+    }
+    target.append(list,literal("p",(printed?"This print includes only":"This page shows only")+
+      " the selected Award’s "+(to-from)+" citations out of "+lead.observations.length+" in this digest. "+
+      (lead.observations.length-(to-from))+" other citations for this occurrence are omitted; no other digest, Award or numbered line is included.","small"),
+      literal("h4","Reviewer check: verify the same scope before interpreting the difference"),
+      literal("p","First check the issued invitation or notice, Bid Data Sheet (BDS) and applicable bulletins or amendments to establish the award basis and exact item or lot scope. Then compare the signed contract or order and its Price Schedule on that same basis. "+
+        "A recorded single line and a whole-lot Award may be different scopes and cannot settle the applicable ceiling. Do not divide by quantity or apply a tax adjustment."),
+      literal("p",guidance.reviewer_check),literal("p",guidance.limitations,"small"));
+  }
+  function openLead(lead,page,focus=false){
+    const key=selectionKey(lead);
+    if(!currentOwner() || view.bySelection.get(key)!==lead || !Number.isSafeInteger(page) || page<0 ||
+        page>=Math.ceil(lead.observations.length/pageSize))return fail();
+    retire();activeLead=lead;citationPage=page;results.hidden=true;detail.hidden=false;
+    const actions=pageActions(detail,query),back=actionButton("Back to occurrences","award-line-budget-back"),
+      print=actionButton("Print / Save selected Award source page","award-line-budget-print");
+    print.id=prefix+"Print";
+    actions.register(back,()=>drawResults(true));detail.append(back,print);
+    drawAwardLineItemBudgetEvidence(detail,lead,page,false);
+    pageBar(detail,"Citations",page,lead.observations.length,actions.register,p=>openLead(lead,p,true));
+    const fixedPage=citationPage;
+    print.onclick=()=>requestSourceComparison(print,panel,()=>actions.matches(print) &&
+      activeLead===lead && view.bySelection.get(key)===lead && citationPage===fixedPage,
+      title,target=>drawAwardLineItemBudgetEvidence(target,lead,fixedPage,true));
+    actions.seal();
+    if(focus)back.focus();
+  }
+  function reset(prepare=false){
+    if(!owned())return;
+    retire();query="";resultPage=0;search.value="";
+    if(!currentOwner()){fail();return;}
+    if(prepare)drawResults();
+  }
+  panel.resetAwardLineItemBudget=()=>{
+    if(!owned())return;
+    reset();panel.open=false;
+  };
+  panel.onfocusin=()=>{if(owned())workspace.printIntent=null;};
+  if(summary)summary.onclick=()=>{workspace.cancelSourceIndexReturn?.();reset(!panel.open);};
+  panel.ontoggle=()=>{
+    if(!owned())return;
+    if(!panel.open)reset();
+    else if(!picker.hidden && !results.children.length && !detail.children.length)drawResults();
+  };
+  search.oninput=()=>{
+    if(!active())return fail();
+    workspace.cancelSourceIndexReturn?.();query=search.value;resultPage=0;drawResults();
+  };
+  search.onchange=()=>{if(owned() && search.value!==query && search.oninput)search.oninput();};
+  drawResults();
+}
+/* ---------- END SOURCE-ONLY AWARD LINE-ITEM BUDGET AUDIT ---------- */
+
 /* ---------- SOURCE-ONLY AWARD CONTRACT-PERIOD AUDIT ---------- */
 function renderAwardContractPeriodAudit() {
   const prefix = "awardContractPeriodAudit";
@@ -10929,6 +11495,7 @@ renderAwardPublicationChronologyAudit();
 renderAwardNtpChronologyAudit();
 renderAwardNtpContractEndChronologyAudit();
 renderAwardRepeatedFingerprintAudit();
+renderAwardLineItemBudgetAudit();
 renderAwardeeNameConflictAudit();
 renderSourceAmountConflictAudit();
 renderSourceAmountSyntaxAudit();

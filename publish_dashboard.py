@@ -390,6 +390,16 @@ _AWARD_REPEATED_MAX_EDITIONS = 10_000
 _AWARD_REPEATED_MAX_BINDING_CHARS = 1024 * 1024
 
 
+_AWARD_LINE_ITEM_BUDGET_AUDIT = "award_line_item_budget_audit"
+_AWARD_LINE_ITEM_BUDGET_BINDING = "award_line_item_budget_binding"
+_AWARD_LINE_ITEM_BUDGET_FLAG = "--include-award-line-item-budget-audit"
+_AWARD_LINE_ITEM_BUDGET_INJECTED = "Award line-item budget evidence must be generated from the explicit verified input stage."
+_AWARD_LINE_ITEM_BUDGET_PROVENANCE = "official/provenance.json"
+_AWARD_LINE_ITEM_BUDGET_OBSERVATION = "official/source_observations.jsonl"
+_AWARD_LINE_ITEM_BUDGET_MAX_EDITIONS = 10_000
+_AWARD_LINE_ITEM_BUDGET_MAX_BINDING_CHARS = 1024 * 1024
+
+
 def _award_ntp_end_mode(argv: list[str]) -> bool:
     # Distinctive malformed/abbreviated new options also use the strict parser
     # and fail closed. The older shared-prefix shorthand still means legacy NTP.
@@ -400,6 +410,12 @@ def _award_repeated_mode(argv: list[str]) -> bool:
     # Do not register a new private option for an older shared-prefix parser.
     # Any distinct abbreviation or malformed opt-in gets the strict parser.
     return any(arg.startswith("--include-award-r") for arg in argv)
+
+
+def _award_line_item_budget_mode(argv: list[str]) -> bool:
+    # Register only the distinctive prefix. Legacy shared-prefix argparse
+    # behavior stays unchanged; malformed new options fail closed.
+    return any(arg.startswith("--include-award-l") for arg in argv)
 
 
 def _dpwh_target_mode(argv: list[str]) -> bool:
@@ -471,6 +487,16 @@ def _award_repeated_fingerprint_private_output(
     )
 
 
+def _award_line_item_budget_private_output(
+    output: Path, data_dir: Path, parent_stat: os.stat_result | None = None,
+) -> tuple[Path, os.stat_result]:
+    return _private_output(
+        output, data_dir, (),
+        "Private Award line-item budget output must be a new local directory outside the repository and data.",
+        parent_stat,
+    )
+
+
 def _check_dpwh_scoring_inputs(data_dir: Path, report: dict[str, Any]) -> None:
     """Match exact file bytes, not a normalized model-input digest or a project ID."""
     from dpwh_release_completion_chronology_audit import _pinned_bytes
@@ -490,6 +516,7 @@ def _publish_private_artifacts(
     award_ntp_end_report: dict[str, Any] | None = None,
     dpwh_target_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
     award_repeated_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    award_line_item_budget_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
     check_inputs: Callable[[], None] | None = None,
 ) -> Path:
     """Build complete artifacts off-path, then exclusively claim a NEW destination."""
@@ -501,6 +528,8 @@ def _publish_private_artifacts(
             **({"award_ntp_end_report": award_ntp_end_report} if award_ntp_end_report is not None else {}),
             **({"dpwh_target_payload": dpwh_target_payload} if dpwh_target_payload is not None else {}),
             **({"award_repeated_payload": award_repeated_payload} if award_repeated_payload is not None else {}),
+            **({"award_line_item_budget_payload": award_line_item_budget_payload}
+               if award_line_item_budget_payload is not None else {}),
         )
         if check_inputs is not None:
             check_inputs()
@@ -735,6 +764,13 @@ def _award_repeated_fingerprint_input_pins(data_dir: Path) -> dict[str, str]:
     pins = _private_stage_input_pins(data_dir, "Cannot pin the private repeated Award stage inputs.")
     if _AWARD_REPEATED_PROVENANCE not in pins or _AWARD_REPEATED_OBSERVATION not in pins:
         raise ValueError("Private repeated Award publication requires the versioned source observation archive.")
+    return pins
+
+
+def _award_line_item_budget_input_pins(data_dir: Path) -> dict[str, str]:
+    pins = _private_stage_input_pins(data_dir, "Cannot pin the private Award line-item budget stage inputs.")
+    if _AWARD_LINE_ITEM_BUDGET_PROVENANCE not in pins or _AWARD_LINE_ITEM_BUDGET_OBSERVATION not in pins:
+        raise ValueError("Private Award line-item budget publication requires the versioned source observation archive.")
     return pins
 
 
@@ -982,6 +1018,185 @@ def _publish_award_repeated_fingerprint_dashboard(
     return analysis, dashboard
 
 
+def _award_line_item_budget_report(data_dir: Path) -> dict[str, Any]:
+    try:
+        from tools.audit_award_line_item_budgets import report
+
+        checked = report(data_dir)
+        # The standalone CLI may report valid legacy archive absence, but a
+        # private source-bound dashboard needs the exact versioned archive.
+        if type(checked) is not dict or checked.get("coverage") is None or "reason" in checked:
+            raise ValueError
+        return checked
+    except (KeyError, OSError, TypeError, ValueError, RuntimeError, OverflowError, AttributeError, ImportError, MemoryError):
+        raise ValueError("Cannot build the private Award line-item budget audit from this input stage.") from None
+
+
+def _award_line_item_budget_binding(
+    data_dir: Path, report: dict[str, Any], pins: dict[str, str],
+) -> dict[str, Any]:
+    """Bind the exact copied stage to the model's text hashes and minimal edition metadata."""
+    from award_publication_chronology_audit import _editions
+    from award_line_item_budget_audit import LIMITATIONS, REVIEWER_CHECK
+    from dpwh_chronology_source_verifier import _local_argument
+    from refresh_official import COLUMNS
+    from release_bundle import is_digest
+    from source_observations import OBSERVATIONS_FILE, parse_evidence_object
+    from tender_closing_clock_audit import _DECODED
+    from tools.audit_award_ntp_chronology import _official_dir
+    from tools.audit_award_line_item_budgets import _report_valid
+    from tools.audit_tender_closing_clocks import _MAX_MANIFEST, _file
+
+    try:
+        official = _official_dir(_local_argument(data_dir))
+        raw_provenance_pin = pins[_AWARD_LINE_ITEM_BUDGET_PROVENANCE]
+        raw_observation_pin = pins[_AWARD_LINE_ITEM_BUDGET_OBSERVATION]
+        if not is_digest(raw_provenance_pin) or not is_digest(raw_observation_pin):
+            raise ValueError
+        with _file(official / "provenance.json", _MAX_MANIFEST) as stream:
+            raw = stream.read(_MAX_MANIFEST + 1)
+            if len(raw) > _MAX_MANIFEST or sha256(raw).hexdigest() != raw_provenance_pin:
+                raise ValueError
+        decoded = raw.decode("utf-8")
+        manifest = parse_evidence_object(decoded)
+        files = manifest["files"]
+        if (type(manifest.get("evidence_schema_version")) is not int
+                or manifest["evidence_schema_version"] != 1 or type(files) is not list
+                or not 1 <= len(files) <= _AWARD_LINE_ITEM_BUDGET_MAX_EDITIONS
+                or type(report) is not dict or set(report) != {
+                    "schema_version", "status", "coverage", "leads", "reviewer_check", "limitations",
+                } or report["reviewer_check"] != REVIEWER_CHECK or report["limitations"] != LIMITATIONS
+                or not _report_valid({k: report[k] for k in ("schema_version", "status", "coverage", "leads")}, files)):
+            raise ValueError
+        indexed, _, _ = _editions(files)
+        editions = []
+        for entry in sorted(files, key=lambda e: (e["release"], e["source_sha256"])):
+            release, digest = entry["release"], entry["source_sha256"]
+            retained, origin, stamp, national = indexed[(release, digest)]
+            # Legacy metadata cannot attest decoded headers or import time.
+            width = entry.get("raw_field_count") if origin == _DECODED else None
+            omitted = entry.get("unavailable_optional_fields") if origin == _DECODED else None
+            # Browser ordinals are decimal strings, but these counters must
+            # be represented losslessly as integers in the embedded JSON.
+            if (not 0 <= retained <= 2**53 - 1
+                    or (national is not None and not retained <= national <= 2**53 - 1)
+                    or (width is not None and not 1 <= width <= 2**53 - 1)):
+                raise ValueError
+            editions.append({
+                "release": release, "source_sha256": digest, "value_origin": origin,
+                "retained_rows": retained, "national_records": national, "raw_field_count": width,
+                "unavailable_optional_fields": (
+                    [k for k in COLUMNS.values() if k in omitted] if omitted is not None else None
+                ),
+                "observed_at": stamp if origin == _DECODED else None,
+            })
+        binding = {
+            "schema": "award-line-item-budget-binding/v1",
+            "provenance_sha256": raw_provenance_pin,
+            "observation_sha256": raw_observation_pin,
+            "model_provenance_text_sha256": sha256(
+                decoded.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+            ).hexdigest(),
+            "model_observation_text_sha256": _award_repeated_text_pin(
+                official / OBSERVATIONS_FILE, raw_observation_pin,
+            ),
+            "editions": editions,
+        }
+        if len(json.dumps(binding, ensure_ascii=True, allow_nan=False, separators=(",", ":"))) > _AWARD_LINE_ITEM_BUDGET_MAX_BINDING_CHARS:
+            raise ValueError
+        return binding
+    except (KeyError, OSError, TypeError, ValueError, RuntimeError, OverflowError, AttributeError, ImportError, MemoryError):
+        raise ValueError("Cannot bind the private Award line-item budget audit to this versioned stage.") from None
+
+
+def _reject_award_line_item_budget_injection(dataset: dict[str, Any]) -> None:
+    if _AWARD_LINE_ITEM_BUDGET_AUDIT in dataset or _AWARD_LINE_ITEM_BUDGET_BINDING in dataset:
+        raise ValueError(_AWARD_LINE_ITEM_BUDGET_INJECTED)
+
+
+def _reject_award_line_item_budget_other_reports(dataset: dict[str, Any]) -> None:
+    # Exclusive only in the new direct mode. Do not reinterpret the existing
+    # optional-report paths or their older combinations.
+    if any(isinstance(k, str) and (k.endswith(("_audit", "_binding")) or k == "award_status_context")
+           for k in dataset):
+        raise ValueError("Private Award line-item budget publication cannot include other source reports.")
+
+
+def _validate_award_line_item_budget_dataset(
+    dataset: dict[str, Any], binding: dict[str, Any], pins: dict[str, str],
+) -> None:
+    from release_bundle import MODEL_INPUT_SCHEMA, MODEL_SOURCES, is_digest
+
+    _reject_award_line_item_budget_injection(dataset)
+    _reject_award_line_item_budget_other_reports(dataset)
+    # The model's Award/Tender tables need not contain every source Award.
+    # This is a source-role diagnostic, not a new scored case or a linkage.
+    validate_dpwh_review_identities(dataset)
+    try:
+        descriptor = dataset["model_inputs"]
+        if (type(descriptor) is not dict or set(descriptor) != {"schema", "data", "scoring_code"}
+                or descriptor["schema"] != MODEL_INPUT_SCHEMA or type(descriptor["data"]) is not dict
+                or set(descriptor["data"]) != set(pins)
+                or not all(is_digest(v) for v in descriptor["data"].values())
+                or descriptor["data"][_AWARD_LINE_ITEM_BUDGET_PROVENANCE] != binding["model_provenance_text_sha256"]
+                or descriptor["data"][_AWARD_LINE_ITEM_BUDGET_OBSERVATION] != binding["model_observation_text_sha256"]
+                or type(descriptor["scoring_code"]) is not dict
+                or set(descriptor["scoring_code"]) != set(MODEL_SOURCES)
+                or not all(is_digest(v) for v in descriptor["scoring_code"].values())):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, AttributeError, RuntimeError):
+        raise ValueError("The scoring descriptor does not match the private Award line-item budget source evidence.") from None
+
+
+def _publish_award_line_item_budget_dashboard(
+    data_dir: Path, output: Path, shell: tuple[str, str],
+) -> tuple[dict[str, Any], Path]:
+    supplied_output = output
+    output, parent_stat = _award_line_item_budget_private_output(supplied_output, data_dir)
+
+    def check_output_parent() -> None:
+        checked, _ = _award_line_item_budget_private_output(supplied_output, data_dir, parent_stat)
+        if checked != output:
+            raise ValueError("The private output parent changed; use a stable destination.")
+
+    expected_pins = _award_line_item_budget_input_pins(data_dir)
+    expected_report = _award_line_item_budget_report(data_dir)
+
+    def check_pins(staged_data: Path) -> None:
+        if _award_line_item_budget_input_pins(staged_data) != expected_pins:
+            raise ValueError("The private Award line-item budget scoring inputs changed; retry from a stable stage.")
+
+    with tempfile.TemporaryDirectory(prefix="bantay-award-line-item-budget-inputs-") as work:
+        staged_data = Path(work)
+        try:
+            copy_release_data(data_dir, staged_data)
+        except (OSError, TypeError, ValueError, RuntimeError):
+            raise ValueError("Cannot stage the private Award line-item budget scoring inputs.") from None
+        check_pins(staged_data)
+        report = _award_line_item_budget_report(staged_data)
+        if report != expected_report:
+            raise ValueError("The private Award line-item budget source audit changed while staging.")
+        binding = _award_line_item_budget_binding(staged_data, report, expected_pins)
+        # Recheck after evidence reads as well as immediately after copying,
+        # so the first fit cannot start on a persistently changed input.
+        check_pins(staged_data)
+        analysis = analyze(staged_data)
+        dataset = dashboard_data(analysis, staged_data)
+        check_pins(staged_data)
+        _validate_award_line_item_budget_dataset(dataset, binding, expected_pins)
+        # The independent source hashes are necessary but not sufficient to
+        # trust the entire emitted scoring descriptor. Recompute the live
+        # normalized input and code identities on the same checked copy.
+        if dataset["model_inputs"] != model_inputs(staged_data, ROOT):
+            raise ValueError("The scoring descriptor does not describe the frozen private Award line-item budget inputs.")
+        check_pins(staged_data)
+        dashboard = _publish_private_artifacts(
+            analysis, dataset, output, staged_data, shell, check_output_parent,
+            award_line_item_budget_payload=(report, binding), check_inputs=lambda: check_pins(staged_data),
+        )
+    return analysis, dashboard
+
+
 def publish(
     analysis: dict[str, Any], output: Path, data_dir: Path = ROOT / "data", *,
     dataset: dict[str, Any] | None = None,
@@ -994,6 +1209,7 @@ def publish(
     if dataset is not None:
         _reject_dpwh_target_injection(dataset)
         _reject_award_repeated_injection(dataset)
+        _reject_award_line_item_budget_injection(dataset)
     return _publish(analysis, output, data_dir, _load_dashboard_shell(), dataset=dataset)
 
 
@@ -1002,10 +1218,17 @@ def _publish(
     dataset: dict[str, Any] | None = None, award_ntp_end_report: dict[str, Any] | None = None,
     dpwh_target_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
     award_repeated_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    award_line_item_budget_payload: tuple[dict[str, Any], dict[str, Any]] | None = None,
 ) -> Path:
     data = dict(dataset) if dataset is not None else dashboard_data(analysis, data_dir)
     _reject_dpwh_target_injection(data)
     _reject_award_repeated_injection(data)
+    _reject_award_line_item_budget_injection(data)
+    if award_line_item_budget_payload is not None:
+        if award_ntp_end_report is not None or dpwh_target_payload is not None or award_repeated_payload is not None:
+            raise ValueError("Private Award line-item budget publication cannot include other source reports.")
+        _reject_award_line_item_budget_other_reports(data)
+        data[_AWARD_LINE_ITEM_BUDGET_AUDIT], data[_AWARD_LINE_ITEM_BUDGET_BINDING] = award_line_item_budget_payload
     if award_repeated_payload is not None:
         if award_ntp_end_report is not None or dpwh_target_payload is not None:
             raise ValueError("Private repeated Award publication cannot include other source reports.")
@@ -1267,6 +1490,7 @@ def publish_release(
         analysis, dataset = _analyze_dashboard_copy(staged_data, expected_reports)
         _reject_dpwh_target_injection(dataset)
         _reject_award_repeated_injection(dataset)
+        _reject_award_line_item_budget_injection(dataset)
         validate_dpwh_review_identities(dataset)
         verified_inputs = json_bytes(dataset["model_inputs"])
         (stage / MODEL_INPUT_NAME).write_bytes(verified_inputs)
@@ -1289,7 +1513,8 @@ def main() -> None:
     award_ntp_end_requested = _award_ntp_end_mode(argv)
     dpwh_target_requested = _dpwh_target_mode(argv)
     award_repeated_requested = _award_repeated_mode(argv)
-    if award_ntp_end_requested or dpwh_target_requested or award_repeated_requested:
+    award_line_item_budget_requested = _award_line_item_budget_mode(argv)
+    if award_ntp_end_requested or dpwh_target_requested or award_repeated_requested or award_line_item_budget_requested:
         from tools.audit_tender_closing_clocks import _Parser
 
         parser = _Parser(description=__doc__, allow_abbrev=False)
@@ -1312,6 +1537,11 @@ def main() -> None:
                             help="Private repeated Award extract fingerprints; explicit versioned data and new direct output, no other audit flags")
     else:
         parser.set_defaults(include_award_repeated_fingerprint_audit=0)
+    if award_line_item_budget_requested or any(arg in ("--help", "-h") for arg in argv):
+        parser.add_argument(_AWARD_LINE_ITEM_BUDGET_FLAG, action="count", default=0,
+                            help="Private Award amount versus recorded Item Budget within ABC; explicit versioned data and new direct output, no other audit flags")
+    else:
+        parser.set_defaults(include_award_line_item_budget_audit=0)
     # Retain original spellings and occurrence counts until private-mode checks;
     # outside this opt-in, argparse's original last-value-wins behavior is kept.
     parser.add_argument("--data", action="append", metavar="DATA", help="Source data directory (default: bundled data)")
@@ -1368,7 +1598,22 @@ def main() -> None:
     dpwh_source = None
     dpwh_target_source = None
     source_args = (args.dpwh_original, args.dpwh_source_release_root, args.dpwh_source_release_id)
-    if args.include_award_repeated_fingerprint_audit:
+    if args.include_award_line_item_budget_audit:
+        other_audit = any(value for name, value in vars(args).items()
+                          if name.startswith("include_") and name != "include_award_line_item_budget_audit")
+        if (args.include_award_line_item_budget_audit != 1 or other_audit
+                or any(v is not None for v in source_args) or args.release_root is not None
+                or args.activate or args.activate_existing is not None
+                or len(args.data or []) != 1 or len(args.output or []) != 1):
+            parser.error("Private Award line-item budget audit requires its flag, one --data and one new --output, without other audits or release installation/activation")
+        from dpwh_chronology_source_verifier import _local_argument
+
+        try:
+            _local_argument(args.data[0])
+            _local_argument(args.output[0])
+        except (ValueError, TypeError, OSError):
+            parser.error("Private Award line-item budget paths must be explicit local paths without parent traversal")
+    elif args.include_award_repeated_fingerprint_audit:
         other_audit = any(value for name, value in vars(args).items()
                           if name.startswith("include_") and name != "include_award_repeated_fingerprint_audit")
         if (args.include_award_repeated_fingerprint_audit != 1 or other_audit
@@ -1491,7 +1736,9 @@ def main() -> None:
         print(f"{release_id} {destination}")
         return
     shell = _load_dashboard_shell()
-    if args.include_award_repeated_fingerprint_audit:
+    if args.include_award_line_item_budget_audit:
+        analysis, dashboard = _publish_award_line_item_budget_dashboard(data_dir, output, shell)
+    elif args.include_award_repeated_fingerprint_audit:
         analysis, dashboard = _publish_award_repeated_fingerprint_dashboard(data_dir, output, shell)
     elif dpwh_target_source is not None:
         analysis, dashboard = _publish_dpwh_target_dashboard(data_dir, output, shell, dpwh_target_source)
@@ -1530,6 +1777,9 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, OSError, TypeError, ValueError, RuntimeError, OverflowError):
+        if _award_line_item_budget_mode(sys.argv[1:]):
+            print('{"status":"error","error":"private_award_line_item_budget_build_failed"}', file=sys.stderr)
+            raise SystemExit(1) from None
         if _award_repeated_mode(sys.argv[1:]):
             print('{"status":"error","error":"private_award_repeated_fingerprint_build_failed"}', file=sys.stderr)
             raise SystemExit(1) from None
@@ -1541,7 +1791,15 @@ if __name__ == "__main__":
         print('{"status":"error","error":"private_award_ntp_end_build_failed"}', file=sys.stderr)
         raise SystemExit(1) from None
     except (AttributeError, ImportError):
+        if _award_line_item_budget_mode(sys.argv[1:]):
+            print('{"status":"error","error":"private_award_line_item_budget_build_failed"}', file=sys.stderr)
+            raise SystemExit(1) from None
         if not _award_repeated_mode(sys.argv[1:]):
             raise
         print('{"status":"error","error":"private_award_repeated_fingerprint_build_failed"}', file=sys.stderr)
+        raise SystemExit(1) from None
+    except MemoryError:
+        if not _award_line_item_budget_mode(sys.argv[1:]):
+            raise
+        print('{"status":"error","error":"private_award_line_item_budget_build_failed"}', file=sys.stderr)
         raise SystemExit(1) from None
