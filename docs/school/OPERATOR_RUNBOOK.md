@@ -589,6 +589,16 @@ The command verifies the explicitly selected edition, its sealed curated DPWH pr
 
 The verified release and matching cells establish consistency with that edition, not the source's authenticity, correct geography, complete extraction, actual work or corruption. Compare independently obtained signed and dated records. This is a local read-only CLI, not a new dashboard flag or a change to scores, ranked exports or reviewer data.
 
+**Open verified chronology leads in a private reviewer dashboard.** The separate publisher opt-in uses the same explicitly selected source release and original file. Set `$explicitDataDir` to curated scoring inputs whose DPWH projection and provenance bytes match that source release, and `$newPrivateOutput` to a new directory outside the repository, input data and source release root (its parent must exist).
+
+~~~powershell
+& $py -B publish_dashboard.py --data $explicitDataDir --output $newPrivateOutput --include-dpwh-release-completion-chronology-audit --dpwh-original $originalDpwhFile --dpwh-source-release-root $releaseRoot --dpwh-source-release-id $releaseId
+~~~
+
+Open the generated dashboard locally and use the Infrastructure chronology evidence control to inspect exact in-scope source leads, including records outside the scored evaluation queue. The case evidence shows the literal date cells, original logical row, source container digest and the source release identity. The private derivative dashboard has its own snapshot ID; it is not the selected sealed source edition. The publisher checks exact raw digests of both curated DPWH and provenance inputs before fitting and again on the scoring copy; other Award and Tender inputs are not necessarily from the selected source release. A missing or inconsistent original or input must fail, not silently produce a clean report. No evidence outside the verified curated scope is included. A selected project with no lead is not necessarily assessed or compliant.
+
+This opt-in is direct-output only, not an installation or activation. It does not change model inputs, scores or ranked CSVs. Keep the entire generated directory private: the embedded report remains in the HTML file even if a presentation mode hides it. Do not share the private file, publish it, or treat a recorded date reversal as proof of actual completion, payment or wrongdoing. Refer back to the signed notice/start record, completion/acceptance record and dated corrections.
+
 **Optional DPWH edition check.** Set `$olderEdition` and `$newerEdition` to two exact installed edition directories, not release roots or active pointers. Set `$contractId` to the exact DPWH contract ID.
 
 ```powershell

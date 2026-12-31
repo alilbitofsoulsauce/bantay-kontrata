@@ -177,6 +177,14 @@ tr.active td{background:#eff9f6}
 .bar{height:100%;position:absolute;border-radius:3px;background:#1c8274}
 .bar.short{background:#c5621e}
 .bar-number{font-variant-numeric:tabular-nums;text-align:right}
+.dpwh-chronology-card{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.dpwh-chronology-card dl{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(0,2fr);gap:.25rem 1rem}
+.dpwh-chronology-card dt{font-weight:650}
+.dpwh-chronology-card dd{min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#dpwhChronologyControls{max-width:100%}
+#dpwhChronologyStatus{margin:.25rem 0 0}
+@media(max-width:560px){.dpwh-chronology-card dl{grid-template-columns:minmax(0,1fr)}.dpwh-chronology-card dd{margin-bottom:.4rem}}
+@media print{#printDossier .dpwh-chronology-card{break-inside:auto}#printDossier .dpwh-chronology-card dd{overflow:visible}}
 .case-note{padding:9px 11px;border-radius:8px;background:#f2f7fb;color:var(--muted);font-size:.81rem;margin-top:9px}
 
 /* Counterfactual & Multi-Slider What-If */
@@ -1264,6 +1272,10 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
           <label class="check"><input type="checkbox" id="dpwhCostAboveAbc" aria-describedby="dpwhCostCutoff" disabled>Recorded contract cost more than 100.05% of recorded ABC</label>
           <span id="dpwhCostCutoff" class="small">Screening cutoff, not a legal limit.</span>
           <span id="dpwhCostCheckUnavailable" class="small" hidden>Cost comparison unavailable in this snapshot.</span>
+          <div id="dpwhChronologyControls" hidden>
+            <label class="check"><input type="checkbox" id="dpwhChronologyOnly" aria-describedby="dpwhChronologyStatus" disabled>Recorded actual end before start only</label>
+            <p id="dpwhChronologyStatus" class="small" role="status"></p>
+          </div>
           <label class="check"><input type="checkbox" id="dpwhFlood">Flood-map link</label>
           <button class="minor" type="button" id="dpwhReset">Clear filters</button>
         </div>
@@ -5343,15 +5355,23 @@ function resetDpwhFilters() {
   id("dpwhFlood").checked = false;
   id("dpwhFlagsOnly").checked = false;
   id("dpwhCostAboveAbc").checked = false;
+  const chronologyOnly = id("dpwhChronologyOnly");
+  if (chronologyOnly) chronologyOnly.checked = false;
   id("dpwhReviewStatus").value = "";
   projectState.page = 0;
 }
 
-function projectFilter() {
+function projectFilter(precheckedChronology) {
   const term = clean(id("dpwhSearch").value).trim();
   const area = id("dpwhBarangay").value;
   const costAboveAbcOnly = data.dpwh?.recorded_cost_check_available === true && id("dpwhCostAboveAbc").checked;
+  const chronologyOnly = id("dpwhChronologyOnly")?.checked ? (arguments.length ? precheckedChronology : dpwhChronologyView()) : undefined;
+  // A defective private projection still has an ordinary queue. Keep malformed IDs last
+  // on a sort tie, without converting them into a usable DPWH, Award or Tender reference.
+  const byContract = (a,b) => typeof a.dpwh_contract_id !== "string" ? (typeof b.dpwh_contract_id === "string" ? 1 : 0)
+    : typeof b.dpwh_contract_id !== "string" ? -1 : a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
   return (data.projects || []).filter(d => (
+    (!chronologyOnly || chronologyOnly.byId.has(d.dpwh_contract_id)) &&
     (!area || (area === "unmapped" ? !d.barangay : d.barangay === area)) &&
     (!id("dpwhFlood").checked || d.flood_map_project_id) &&
     (!dpwhHasScores || !id("dpwhFlagsOnly").checked || (dpwhScoreAvailable(d) && d.review)) &&
@@ -5362,11 +5382,11 @@ function projectFilter() {
     const mode = id("dpwhSort").value;
     if (mode === "xai" && dpwhHasScores) {
       const sc = d => dpwhScoreAvailable(d) ? d.anomaly_score : -1;
-      return sc(b) - sc(a) || a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
+      return sc(b) - sc(a) || byContract(a,b);
     }
     if (mode === "variance") return (b.variance_days ?? -Infinity) - (a.variance_days ?? -Infinity) || b.infra_year - a.infra_year;
     if (mode === "cost") return (b.contract_cost_php ?? b.abc_php ?? 0) - (a.contract_cost_php ?? a.abc_php ?? 0);
-    return b.infra_year - a.infra_year || a.dpwh_contract_id.localeCompare(b.dpwh_contract_id);
+    return b.infra_year - a.infra_year || byContract(a,b);
   });
 }
 
@@ -5377,6 +5397,163 @@ function dpwhRecordedCostAboveAbcFlag(d) {
 
 function dpwhRecordedCostAboveAbc(d) {
   return dpwhRecordedCostAboveAbcFlag(d) !== null;
+}
+
+// Private, release-bound source comparison. This validates the embedded shape and binding
+// to this reviewer queue; byte verification belongs to the offline publisher, not the browser.
+function readDpwhChronology(report, projects) {
+  const fields = ["dpwh_contract_id", "title", "status", "start_date", "actual_end_date"];
+  const keys = (v, required) => v !== null && typeof v === "object" && !Array.isArray(v) &&
+    Object.keys(v).length === required.length && required.every(k => Object.hasOwn(v,k));
+  const sha = s => typeof s === "string" && s.length === 64 && !/[^a-f0-9]/.test(s);
+  const empty = new Set(["-","--","0","na","n/a","n-a","<na>","nat","nan","none","null","unknown",
+    "undefined","true","false","tbd","not available","not applicable","not-available","not-applicable","missing"]);
+  const idOk = s => typeof s === "string" && s.length > 0 && s.length <= 235 &&
+    !/[^A-Za-z0-9-]|^-|-$|--/.test(s) && !empty.has(s.toLowerCase());
+  const day = s => {
+    if (typeof s !== "string" || s.length !== 10 || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)) return false;
+    const [y,m,d] = s.split("-").map(Number);
+    return y > 0 && m >= 1 && m <= 12 && d > 0 &&
+      d <= [31, y%4===0 && (y%100!==0 || y%400===0) ? 29 : 28, 31,30,31,30,31,31,30,31,30,31][m-1];
+  };
+  const titleOk = s => {
+    if (typeof s !== "string" || s.length === 0 || s.length > 8192 || Array.from(s).length > 4096 ||
+        /[\u0000-\u0008\u000b-\u000c\u000e-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890-\u0891\u08e2\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ud800-\udfff\ufeff\ufff9-\ufffb\ufffd\u{110bd}\u{110cd}\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0001}\u{e0020}-\u{e007f}]/u.test(s)) return false;
+    // Python 3.12 strip/casefold for the engine's finite ASCII placeholder vocabulary.
+    const t = s.replace(/^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/gu,"")
+      .replace(/[\u00df\u017f\u1e9e\u212a\ufb01]/gu, ch => ({"\u00df":"ss","\u017f":"s","\u1e9e":"ss","\u212a":"k","\ufb01":"fi"})[ch]).toLowerCase();
+    return !!t && !empty.has(t);
+  };
+  if (!keys(report,["schema","scope","release","source","projection_fields","coverage","leads","limitations","reviewer_check"]) ||
+      report.schema !== "dpwh-release-completion-chronology/v1" || report.scope !== "verified_release_projection" ||
+      !keys(report.release,["release_id","snapshot_id","provenance_sha256","projection_sha256"]) ||
+      !Object.values(report.release).every(sha) || !keys(report.source,["sha256","format"]) ||
+      !sha(report.source.sha256) || !["csv","gzip"].includes(report.source.format)) return null;
+  const p = report.projection_fields;
+  if (!Array.isArray(p) || p.length < fields.length || p.length > fields.length+2 || !fields.every((k,i)=>p[i]===k)) return null;
+  const optional = p.slice(fields.length);
+  if ((optional.length===1 && !["type_of_work","source_url"].includes(optional[0])) ||
+      (optional.length===2 && (optional[0]!=="type_of_work" || optional[1]!=="source_url"))) return null;
+  const expectedLimitations = ["The original container bytes match the DPWH digest recorded in this explicitly selected sealed release. Selected records must match the listed literal fields in its curated DPWH input; neither byte integrity nor tuple agreement authenticates a source or independently establishes geography or full extraction correctness.", "A lead means the recorded actual end date precedes the recorded start date on one unique original contract row explicitly marked Completed. It does not establish which entry, if either, is incorrect.", "Outside-scope, unbound, ambiguous and unassessed records are not negative findings. A compared record without a reversal has passed only this narrow source-cell predicate, not a compliance assessment. No conclusion about actual work, payment, delay or wrongdoing follows."];
+  if (!Array.isArray(report.limitations) || report.limitations.length !== expectedLimitations.length ||
+      !expectedLimitations.every((v,i)=>report.limitations[i]===v) || report.reviewer_check !== "For that contract and scope, compare the signed notice to proceed or start record, completion or acceptance record, and any corrections.") return null;
+  const c = report.coverage;
+  const counts = ["out_of_scope_ids","ambiguous_ids","unassessed_ids","no_reversal_ids","lead_ids",
+    "projection_tuple_mismatch_ids","source_rows","unbound_rows","bound_ids","duplicate_rows","assessed_ids",
+    "requested_ids_not_present","projection_rows","unbound_projection_ids"];
+  if (!keys(c,counts) || !counts.every(k=>Number.isSafeInteger(c[k]) && c[k]>=0 && c[k]<=1000000) ||
+      c.assessed_ids !== c.no_reversal_ids + c.lead_ids ||
+      c.unbound_projection_ids !== c.projection_tuple_mismatch_ids + c.requested_ids_not_present ||
+      c.projection_rows !== c.assessed_ids + c.ambiguous_ids + c.unassessed_ids + c.unbound_projection_ids ||
+      c.bound_ids !== c.out_of_scope_ids + c.assessed_ids + c.ambiguous_ids + c.unassessed_ids + c.projection_tuple_mismatch_ids ||
+      c.source_rows !== c.bound_ids + c.unbound_rows + c.duplicate_rows || c.duplicate_rows < c.ambiguous_ids ||
+      (c.duplicate_rows>0 && c.out_of_scope_ids+c.ambiguous_ids+c.projection_tuple_mismatch_ids===0) ||
+      !Array.isArray(projects) || c.projection_rows !== projects.length || projects.length > 100000 ||
+      !Array.isArray(report.leads) || c.lead_ids !== report.leads.length || c.lead_ids>20000) return null;
+  const rows = new Map(), byId = new Map();
+  let possibleNoReversal = 0, possibleUnassessed = 0, definiteReversal = 0;
+  for (const row of projects) {
+    const key = row?.dpwh_contract_id;
+    if (!idOk(key) || rows.has(key)) return null;
+    rows.set(key,row);
+    // Counts can balance even if a missing lead was silently reclassified as a negative.
+    // Only use necessary bounds, never assign a non-lead case an assessment: CSV inference
+    // may represent a literal title as a number or null, and source matching is not per-ID here.
+    const dated = row.status==="Completed" && day(row.start_date) && day(row.actual_end_date);
+    const literalTitle = typeof row.title==="string", goodTitle = literalTitle && titleOk(row.title);
+    if (dated && (!literalTitle || goodTitle) && row.actual_end_date>=row.start_date) possibleNoReversal++;
+    if (!dated || !goodTitle) possibleUnassessed++;
+    if (dated && goodTitle && row.actual_end_date<row.start_date) definiteReversal++;
+  }
+  if (c.no_reversal_ids>possibleNoReversal || c.unassessed_ids>possibleUnassessed ||
+      definiteReversal>c.lead_ids+c.ambiguous_ids+c.unbound_projection_ids) return null;
+  let last = 1, chars = 0;
+  for (const lead of report.leads) {
+    if (!keys(lead,["dpwh_contract_id","source_csv_row","source_sha256","raw_cells"])) return null;
+    const k = lead.dpwh_contract_id, r = lead.raw_cells, row = rows.get(k), n = lead.source_csv_row;
+    if (!row || byId.has(k) || !Number.isSafeInteger(n) || n<=last || n>c.source_rows+1 ||
+        lead.source_sha256 !== report.source.sha256 || !keys(r,fields) || r.dpwh_contract_id!==k ||
+        r.status!=="Completed" || !titleOk(r.title) || !day(r.start_date) || !day(r.actual_end_date) ||
+        r.actual_end_date>=r.start_date || !fields.every(f=>Object.hasOwn(row,f) && r[f]===row[f])) return null;
+    chars += fields.reduce((a,f)=>a+Array.from(r[f]).length,0);
+    if (chars>8388608) return null;
+    last = n;
+    byId.set(k,lead);
+  }
+  return {byId, rows, coverage:c, release:report.release, source:report.source};
+}
+
+function dpwhChronologyView() {
+  if (typeof publicReviewDemo === "undefined" || publicReviewDemo !== false ||
+      !Object.hasOwn(data,"dpwh_release_completion_chronology_audit")) return undefined;
+  return readDpwhChronology(data.dpwh_release_completion_chronology_audit, data.projects);
+}
+
+function showDpwhChronologyControls(view) {
+  const box = id("dpwhChronologyControls");
+  if (!box) return;
+  box.hidden = view === undefined;
+  const toggle = id("dpwhChronologyOnly"), status = id("dpwhChronologyStatus");
+  toggle.disabled = !view || !view.byId.size;
+  if (toggle.disabled) toggle.checked = false;
+  if (!view) {
+    status.textContent = view === undefined ? "" : "Chronology comparison unavailable. The report could not be validated; no source leads are shown.";
+    return;
+  }
+  const c = view.coverage, scope = "Across all " + number.format(c.projection_rows) + " DPWH projects in this edition: ";
+  status.textContent = scope + (c.assessed_ids === 0
+    ? "0 assessed; no comparison result is available."
+    : c.lead_ids === 0 ? "no recorded date reversals among " + number.format(c.assessed_ids) + " assessed."
+    : number.format(c.lead_ids) + " with recorded actual end before start among " + number.format(c.assessed_ids) + " assessed.") +
+    " Missing, unmatched or ineligible evidence is not a negative finding.";
+}
+
+function drawDpwhChronology(container, d, view, print = false) {
+  if (!view || view.rows.get(d.dpwh_contract_id) !== d) return;
+  const lead = view.byId.get(d.dpwh_contract_id);
+  if (!lead) {
+    if (!print) container.append(node("p","No row-level chronology lead is listed for this DPWH contract. The report does not say whether this particular contract was assessed.","case-note"));
+    return;
+  }
+  const card = node("section","","dpwh-chronology-card dossier-box");
+  card.append(node("h3","Recorded actual end precedes recorded start"),
+    node("p","Private source comparison. The two dates below are recorded on the same original DPWH row marked Completed. This is a source discrepancy to check, not an XAI score or a finding of wrongdoing."));
+  const list = (cls,pairs) => {
+    const dl = node("dl","",cls);
+    for (const [label,value] of pairs) {
+      const dd = node("dd"); dd.textContent = value; // Never entity-decode, trim or truncate an original cell.
+      dl.append(node("dt",label),dd);
+    }
+    card.append(dl);
+  };
+  const r = lead.raw_cells;
+  list("dpwh-chronology-cells",[["DPWH contract ID (raw cell)",r.dpwh_contract_id],["Project title (raw cell)",r.title],
+    ["Recorded status",r.status],["Recorded start date",r.start_date],["Recorded actual end date",r.actual_end_date]]);
+  card.append(node("h4","Source evidence verified at private build"),
+    node("p","The supplied container matched the digest in the selected source release. The original row matched that release’s curated projection on its recorded fields. This checks byte and field agreement, not source authenticity."));
+  card.append(node("p","The logical CSV row counts the header as row 1. Line breaks within a quoted cell do not start a new row.","small"));
+  list("dpwh-chronology-source",[["Logical CSV row",String(lead.source_csv_row)],
+    ["Original container format",view.source.format],["Original container SHA-256",view.source.sha256],
+    ["Source release ID",view.release.release_id],["Source release’s dashboard snapshot ID",view.release.snapshot_id],
+    ["Source provenance SHA-256",view.release.provenance_sha256],["Source DPWH projection SHA-256",view.release.projection_sha256]]);
+  card.append(node("p","Check the signed notice to proceed or start record, completion or acceptance record, and corrections for this contract. These entries do not establish when work began or ended, which date is wrong, payment, delay, noncompliance or corruption."));
+  container.append(card);
+}
+
+function bindDpwhChronologyPrint(container,d) {
+  const token = {}, snapshot = data.snapshot_id, projects = data.projects, report = data.dpwh_release_completion_chronology_audit;
+  container.dpwhChronologyIntent = token;
+  // Revalidate on beforeprint; a delayed dialog must not reuse another case or edition.
+  const signature = JSON.stringify(report), selectedSignature = JSON.stringify(d);
+  return render => () => {
+    if (container.dpwhChronologyIntent!==token || id("infrastructure").hidden || id("dpwhInspector")!==container ||
+        projectState.selected!==d.dpwh_contract_id || data.snapshot_id!==snapshot || data.projects!==projects ||
+        data.dpwh_release_completion_chronology_audit!==report || publicReviewDemo!==false) return neutralPrint();
+    const live = dpwhChronologyView();
+    if (!live || live.rows.get(d.dpwh_contract_id)!==d || JSON.stringify(report)!==signature || JSON.stringify(d)!==selectedSignature) return neutralPrint();
+    render();
+    drawDpwhChronology(id("printDossier"), d, live, true);
+  };
 }
 
 function getBarangayRollups() {
@@ -5458,14 +5635,18 @@ function dpwhScheduleModelContexts(d) {
   return {costRatio, budget, variance, duration, density};
 }
 
-function drawProjectInspector(d) {
+function drawProjectInspector(d, chronology = typeof dpwhChronologyView === "function" ? dpwhChronologyView() : undefined) {
   const container = id("dpwhInspector");
   if (!container) return;
+  container.dpwhChronologyIntent = null;
   container.replaceChildren();
   if (!d) {
     container.append(node("h2", "No DPWH project selected"), node("p", "Select a contract row from the DPWH project queue or click a map marker above.", "sub"));
     return;
   }
+  const exactChronology = chronology && chronology.rows.get(d.dpwh_contract_id)===d &&
+    projectState.selected===d.dpwh_contract_id && !id("infrastructure").hidden ? chronology : null;
+  const casePrint = exactChronology ? bindDpwhChronologyPrint(container,d) : render=>render;
   const model = dpwhModel;
   const title = d.title || d.dpwh_contract_id;
   const subtitle = d.dpwh_contract_id + " · " + (d.barangay || "Unmapped") + " · " + (d.type_of_work || "Infrastructure") + " (" + d.infra_year + ")";
@@ -5506,8 +5687,9 @@ function drawProjectInspector(d) {
   if (!hasExplanation) {
     const scored = dpwhScoreAvailable(d);
     drawCaseHeading(container, "dpwh", d, title, subtitle, scored ? "Precomputed score · explanations unavailable" : "Not scored");
-    drawCaseActions(container, "dpwh", d, sourceOnly);
+    drawCaseActions(container, "dpwh", d, casePrint(sourceOnly));
     container.append(factBlock(facts));
+    if (exactChronology) drawDpwhChronology(container, d, exactChronology);
     if (scored) container.append(factBlock([
       ["Isolation Forest score", d.anomaly_score.toFixed(4)],
       ["Extended Isolation Forest score", d.extended_score.toFixed(4)]
@@ -5534,8 +5716,9 @@ function drawProjectInspector(d) {
   const refreshPrint = () => populatePrintDossier("dpwh", d, model, title, subtitle, facts, inputContexts, true);
 
   drawCaseHeading(container, "dpwh", d, title, subtitle);
-  drawCaseActions(container, "dpwh", d, refreshPrint);
+  drawCaseActions(container, "dpwh", d, casePrint(refreshPrint));
   container.append(factBlock(facts));
+  if (exactChronology) drawDpwhChronology(container, d, exactChronology);
   container.append(node("p", GUARDRAIL_TEXT, "xai-guardrail"));
   drawDualForestCard(container, d, model);
   drawVerificationAndStatutory(container, "dpwh", d, model, inputs);
@@ -5548,6 +5731,8 @@ function drawProjectInspector(d) {
 
 function renderProjects(focusKey = null, preparedProjects = null) {
   if (id("infrastructure").hidden) return;
+  const chronology = dpwhChronologyView();
+  showDpwhChronologyControls(chronology);
   const status = id("dpwhScoreStatus");
   status.hidden = dpwhAllScored;
   status.textContent = !dpwhHasScores ? DPWH_SCORE_UNAVAILABLE + " Project records and map are descriptive."
@@ -5563,7 +5748,7 @@ function renderProjects(focusKey = null, preparedProjects = null) {
   if (!dpwhHasScores && id("dpwhSort").value === "xai") id("dpwhSort").value = "recent";
   if (!dpwhHasScores && id("dpwhChoropleth").value === "flags") id("dpwhChoropleth").value = "count";
   // A jump or status refresh may supply rows computed in this same call stack.
-  const filtered = preparedProjects ?? projectFilter();
+  const filtered = preparedProjects ?? projectFilter(chronology);
   projectState.page = Math.min(projectState.page, Math.max(0, Math.ceil(filtered.length / projectPageSize) - 1));
   const first = projectState.page * projectPageSize;
   const visible = filtered.slice(first, first + projectPageSize);
@@ -5586,6 +5771,7 @@ function renderProjects(focusKey = null, preparedProjects = null) {
     const sub = node("span", d.dpwh_contract_id + " · " + d.infra_year + " · " + (d.barangay || "Unmapped"), "case-sub");
     if (d.flood_map_project_id) sub.append(node("span", " · Flood-linked", "linked-label"));
     if (dpwhRecordedCostAboveAbc(d)) sub.append(node("span", " · Recorded cost above 100.05% of ABC"));
+    if (chronology?.byId.has(d.dpwh_contract_id)) sub.append(node("span", " · Recorded end before start"));
     const statusBadge = node("span", "", "saved-label");
     statusBadge.dataset.reviewKey = reviewKey("dpwh", d);
     sub.append(statusBadge);
@@ -5621,7 +5807,7 @@ function renderProjects(focusKey = null, preparedProjects = null) {
   id("dpwhNext").disabled = first + projectPageSize >= filtered.length;
   paintQueueStatuses("dpwh");
   drawProjectDetail(selected);
-  drawProjectInspector(selected);
+  drawProjectInspector(selected, chronology);
   drawMap(filtered);
   const statusFilter = id("dpwhReviewStatus").value;
   projectState.reviewStatusRender = statusFilter && serverReviewMode && reviewConnection === "connected" && reviewRevision !== null
@@ -9194,7 +9380,7 @@ id("shortcutAward").onclick = () => openReviewSearch("award");
 id("tenderLens").addEventListener("change", () => setTenderLens(id("tenderLens").value));
 updateTenderLensControls();
 
-["dpwhSearch", "dpwhBarangay", "dpwhSort", "dpwhFlood", "dpwhFlagsOnly", "dpwhCostAboveAbc", "dpwhReviewStatus", "dpwhChoropleth"].forEach(control => id(control).addEventListener(
+["dpwhSearch", "dpwhBarangay", "dpwhSort", "dpwhFlood", "dpwhFlagsOnly", "dpwhCostAboveAbc", "dpwhReviewStatus", "dpwhChronologyOnly", "dpwhChoropleth"].forEach(control => id(control).addEventListener(
   control === "dpwhSearch" ? "input" : "change",
   () => {
     if (control !== "dpwhChoropleth") projectState.page = 0;

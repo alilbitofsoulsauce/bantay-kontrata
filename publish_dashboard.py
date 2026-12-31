@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from hashlib import sha256
 import json
-from pathlib import Path
+import os
+from pathlib import Path, PureWindowsPath
 import tempfile
 from typing import Any
 
@@ -369,11 +371,87 @@ def _load_dashboard_shell() -> tuple[str, str]:
     return template[:d], template[d_end:w] + workflow + template[w_end:]
 
 
+_DPWH_RELEASE_AUDIT = "dpwh_release_completion_chronology_audit"
+
+
+def _dpwh_private_output(
+    output: Path, data_dir: Path, source_root: str, parent_stat: os.stat_result | None = None,
+) -> tuple[Path, os.stat_result]:
+    """Reserve nothing yet; never place a private report in source or repository paths."""
+    from dpwh_release_completion_chronology_audit import _local_path
+
+    try:
+        parent = _local_path(output.parent, directory=True).resolve(strict=True)
+        observed = parent.stat()
+        if parent_stat is not None and not os.path.samestat(parent_stat, observed):
+            raise ValueError
+        name = output.name
+        if (not name or len(name) > 200 or not name.isprintable() or name in {".", ".."}
+                or name.endswith((" ", ".")) or any(c in name for c in '/\\:<>"|?*')
+                or PureWindowsPath(name).is_reserved()):
+            raise ValueError
+        dest = parent / name
+        protected = [p.resolve(strict=True) for p in (
+            ROOT, _local_path(data_dir, directory=True), _local_path(source_root, directory=True),
+        )]
+        # Short DOS names and alternate drive spellings can refer to the same
+        # physical directory without the same lexical prefix.
+        if (any(dest.is_relative_to(p) for p in protected)
+                or any(ancestor.samefile(p) for ancestor in (parent, *parent.parents) for p in protected)
+                or (parent_stat is None and os.path.lexists(dest))):
+            raise ValueError
+        return dest, observed
+    except (OSError, TypeError, ValueError, RuntimeError):
+        raise ValueError("Private DPWH output must be a new local directory outside the repository, data and source release.") from None
+
+
+def _check_dpwh_scoring_inputs(data_dir: Path, report: dict[str, Any]) -> None:
+    """Match exact file bytes, not a normalized model-input digest or a project ID."""
+    from dpwh_release_completion_chronology_audit import _pinned_bytes
+    from release_bundle import MAX_FILE_BYTES, MAX_MANIFEST_BYTES
+
+    try:
+        release = report["release"]
+        _pinned_bytes(data_dir / "provenance.json", release["provenance_sha256"], MAX_MANIFEST_BYTES)
+        _pinned_bytes(data_dir / "tagum_dpwh.csv", release["projection_sha256"], MAX_FILE_BYTES)
+    except (KeyError, OSError, TypeError, ValueError, RuntimeError):
+        raise ValueError("DPWH scoring inputs do not match the selected release evidence.") from None
+
+
+def _publish_private_dpwh_artifacts(
+    analysis: dict[str, Any], dataset: dict[str, Any], output: Path,
+    data_dir: Path, shell: tuple[str, str], check_parent: Callable[[], None],
+) -> Path:
+    """Build complete artifacts off-path, then exclusively claim a NEW destination."""
+    check_parent()
+    with tempfile.TemporaryDirectory(prefix=".bantay-private-", dir=output.parent) as work:
+        completed = Path(work)
+        dashboard = _publish(analysis, completed, data_dir, shell, dataset=dataset)
+        check_parent()
+        # Unlike renaming a directory onto output on POSIX, this cannot replace
+        # an empty directory created by another invocation during the build.
+        output.mkdir(mode=0o700, exist_ok=False)
+        moved = []
+        try:
+            for artifact in completed.iterdir():
+                dest = output / artifact.name
+                artifact.rename(dest)
+                moved.append(dest)
+        except OSError:
+            for dest in reversed(moved):
+                dest.rename(completed / dest.name)
+            output.rmdir()
+            raise
+    return output / dashboard.name
+
+
 def publish(
     analysis: dict[str, Any], output: Path, data_dir: Path = ROOT / "data", *,
     dataset: dict[str, Any] | None = None,
 ) -> Path:
     """Render Bantay_Kontrata_Dashboard.html, ranked CSV tables, crosswalks, and validation.json."""
+    if dataset is not None and _DPWH_RELEASE_AUDIT in dataset:
+        raise ValueError("DPWH release evidence must be generated from the original and a verified release.")
     return _publish(analysis, output, data_dir, _load_dashboard_shell(), dataset=dataset)
 
 
@@ -538,7 +616,25 @@ def _publish_audited_dashboard(
     awardee_name_conflicts: bool = False, ntp_chronology: bool = False, procurement_modes: bool = False,
     publication_chronology: bool = False, line_item_quantities: bool = False, line_item_budgets: bool = False,
     line_item_notice_budgets: bool = False,
+    dpwh_source: tuple[str, str, str] | None = None,
 ) -> tuple[dict[str, Any], Path]:
+    dpwh_report = None
+    if dpwh_source is not None:
+        from dpwh_release_completion_chronology_audit import audit_dpwh_release_completion_chronology
+
+        original, source_root, source_id = dpwh_source
+        supplied_output = output
+        output, parent_stat = _dpwh_private_output(supplied_output, data_dir, source_root)
+
+        def check_output_parent() -> None:
+            checked, _ = _dpwh_private_output(supplied_output, data_dir, source_root, parent_stat)
+            if checked != output:
+                raise ValueError("The private output parent changed; use a stable destination.")
+
+        dpwh_report = audit_dpwh_release_completion_chronology(
+            original, release_root=source_root, release_id=source_id,
+        )
+        _check_dpwh_scoring_inputs(data_dir, dpwh_report)
     # Retain the readers' path guards before copying files for fit and publication.
     expected_reports = _audit_reports(data_dir, clocks=clocks, dates=dates, periods=periods,
                                       amounts=amounts, amount_conflicts=amount_conflicts, notice_order=notice_order,
@@ -553,8 +649,17 @@ def _publish_audited_dashboard(
     with tempfile.TemporaryDirectory(prefix="bantay-audit-inputs-") as work:
         staged_data = Path(work)
         copy_release_data(data_dir, staged_data)
+        if dpwh_report is not None:
+            # Rebind on the private scoring copy BEFORE fitting. The source
+            # report used frozen original bytes; no separate JSON is accepted.
+            _check_dpwh_scoring_inputs(staged_data, dpwh_report)
         analysis, dataset = _analyze_dashboard_copy(staged_data, expected_reports)
-        dashboard = _publish(analysis, output, staged_data, shell, dataset=dataset)
+        if dpwh_report is None:
+            dashboard = _publish(analysis, output, staged_data, shell, dataset=dataset)
+        else:
+            _check_dpwh_scoring_inputs(staged_data, dpwh_report)
+            dataset[_DPWH_RELEASE_AUDIT] = dpwh_report
+            dashboard = _publish_private_dpwh_artifacts(analysis, dataset, output, staged_data, shell, check_output_parent)
     return analysis, dashboard
 
 
@@ -616,8 +721,10 @@ def publish_release(
 def main() -> None:
     """CLI entrypoint to rebuild all dashboard and review artifacts."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, help="Source data directory (default: bundled data)")
-    parser.add_argument("--output", type=Path, help="Direct build output directory (default: review)")
+    # Retain original spellings and occurrence counts until private-mode checks;
+    # outside this opt-in, argparse's original last-value-wins behavior is kept.
+    parser.add_argument("--data", action="append", metavar="DATA", help="Source data directory (default: bundled data)")
+    parser.add_argument("--output", action="append", metavar="OUTPUT", help="Direct build output directory (default: review)")
     parser.add_argument("--include-tender-clock-audit", action="store_true",
                         help="Include source-only tender closing-clock leads from the explicit input stage")
     parser.add_argument("--include-tender-closing-date-audit", action="store_true",
@@ -652,6 +759,14 @@ def main() -> None:
                         help="Embed private award-to-bid reference source rows; keep the output private")
     parser.add_argument("--include-award-status-context", action="store_true",
                         help="Embed recorded award notice labels and source citations; keep the output private")
+    parser.add_argument("--include-dpwh-release-completion-chronology-audit", action="count", default=0,
+                        help="Include private DPWH original-row chronology leads bound to an explicit source release")
+    parser.add_argument("--dpwh-original", action="append", metavar="FILE",
+                        help="Explicit local original CSV or GZip for the private release chronology check")
+    parser.add_argument("--dpwh-source-release-root", action="append", metavar="DIR",
+                        help="Source release root containing editions (never an install destination)")
+    parser.add_argument("--dpwh-source-release-id", action="append", metavar="HEX",
+                        help="Exact source edition; the active pointer is never selected")
     parser.add_argument("--release-root", type=Path, help="Install a verified, immutable edition here")
     activation = parser.add_mutually_exclusive_group()
     activation.add_argument("--activate", action="store_true", help="Activate the newly verified edition")
@@ -659,7 +774,35 @@ def main() -> None:
     args = parser.parse_args()
     if (args.activate or args.activate_existing) and args.release_root is None:
         parser.error("--activate and --activate-existing require --release-root")
-    audited = (args.include_tender_clock_audit or args.include_tender_closing_date_audit
+    dpwh_source = None
+    source_args = (args.dpwh_original, args.dpwh_source_release_root, args.dpwh_source_release_id)
+    if args.include_dpwh_release_completion_chronology_audit or any(v is not None for v in source_args):
+        # Reparse only the new mode: an abbreviation must never opt into
+        # including private cells. Legacy invocations retain their old parser.
+        parser.allow_abbrev = False
+        args, extra = parser.parse_known_args()
+        if extra:
+            parser.error("Spell private DPWH publication options in full")
+        source_args = (args.dpwh_original, args.dpwh_source_release_root, args.dpwh_source_release_id)
+        if (args.include_dpwh_release_completion_chronology_audit != 1
+                or any(v is None or len(v) != 1 for v in source_args)):
+            parser.error("Private DPWH chronology requires its flag and each of its three source arguments exactly once")
+        if (len(args.data or []) != 1 or len(args.output or []) != 1 or args.release_root is not None
+                or args.activate or args.activate_existing is not None):
+            parser.error("Private DPWH chronology requires exactly one --data and a new --output, without installation or activation")
+        from tools.audit_dpwh_completion_chronology import _local_argument
+
+        for value in (args.data[0], args.output[0], args.dpwh_original[0], args.dpwh_source_release_root[0]):
+            try:
+                _local_argument(value)
+                if ".." in value.replace("\\", "/").split("/"):
+                    raise ValueError
+            except ValueError:
+                parser.error("Private DPWH inputs and output must be explicit local paths without parent traversal")
+        dpwh_source = (args.dpwh_original[0], args.dpwh_source_release_root[0], args.dpwh_source_release_id[0])
+    args.data = Path(args.data[-1]) if args.data is not None else None
+    args.output = Path(args.output[-1]) if args.output is not None else None
+    audited = (dpwh_source is not None or args.include_tender_clock_audit or args.include_tender_closing_date_audit
                or args.include_award_contract_period_audit or args.include_source_amount_syntax_audit
                or args.include_tender_notice_order_audit or args.include_award_tender_chronology_audit
                or args.include_award_notice_budget_audit or args.include_award_bid_reference_audit
@@ -716,6 +859,7 @@ def main() -> None:
             award_chronology=args.include_award_tender_chronology_audit,
             award_budget=args.include_award_notice_budget_audit,
             bid_reference=args.include_award_bid_reference_audit,
+            **({"dpwh_source": dpwh_source} if dpwh_source is not None else {}),
             **({"award_status": True} if args.include_award_status_context else {}),
             **({"amount_conflicts": True} if args.include_source_amount_conflict_audit else {}),
             **({"awardee_name_conflicts": True} if args.include_awardee_name_conflict_audit else {}),
