@@ -478,6 +478,266 @@ print(json.dumps({{'refused':len(faults),'positive':1}}))
         }))
         self.assertEqual(self.report(stage), (report, raw))
 
+    def _capacity_witnesses(self):
+        """Minimal genuine importer/observation archives for capacity bounds.
+
+        These deliberately overlap required supporting-line rows and bound
+        but unflagged Award memberships. Each repeated physical anchor and
+        its aliases remain exact; no model fit, live record or merged table.
+        """
+        import pandas as pd
+        from award_line_item_budget_audit import (
+            LIMITATIONS, REVIEWER_CHECK, audit_award_line_item_budgets,
+        )
+        from refresh_official import source_release, number_id, date_from_source
+        from source_observations import write_json, write_observations
+
+        def original(name, rows, headings=None):
+            path = self.root / (name + ".csv")
+            headings = list(COLUMNS if headings is None else headings)
+            reverse = {alias: field for field, alias in HEADER_ALIASES.items()}
+            material = [{h: raw.get(reverse.get(h, h), "") for h in headings} for raw in rows]
+            return staging.csv_file(path, headings, material)
+
+        def stage(name, editions):
+            path = self.root / ("capacity-" + name)
+            official = path / "official"
+            official.mkdir(parents=True)
+            frames, metadata = [], []
+            for source, release in editions:
+                frame, entry = source_release(source, release, "https://synthetic.invalid/archive")
+                frames.append(frame)
+                metadata.append(entry)
+            metadata.sort(key=lambda e: (e["release"], e["source_sha256"]))
+            write_observations(official / OBSERVATIONS_FILE, pd.concat(frames, ignore_index=True),
+                               COLUMNS.values(), metadata, number_id, date_from_source)
+            write_json(official / "provenance.json", {"evidence_schema_version": 1, "files": metadata})
+            return path
+
+        p = row(" 00089110 ", "89100")
+        duplicated = dict(p, **{"Award Reference No.": "89110"})
+        # Physical3, 2 selected physical citations, 2 bound/assessed Awards.
+        # The other awarded line is itself at/below Item Budget.
+        repeated = original("repeated-anchors", [
+            p, duplicated, row("89111", "89100", "2", "80,000.00", "70,000.00"),
+        ])
+
+        selected_a = [row("89201", "89200"), row("89202", "89200")]
+        selected_b = [row("89301", "89300"), row("89302", "89300")]
+        cancel = row("89203", "89200", "2", "80,000.00", "70,000.00", status="Cancel", **{
+            "Award Title": PRIVATE,  # never selected or emitted by this lead
+        })
+        # Physical6 with four selected rows, one known nonposted supporting
+        # Award and one real Tender-only supporting row. Two same-byte aliases
+        # produce 12 decoded rows, 8 selected anchors, and 4 required support
+        # anchors. Source rows cannot be borrowed from other digests.
+        dense_rows = [*selected_a, cancel, *selected_b, tender("89300")]
+        dense = original("dense-aliased", dense_rows)
+        unknown = original("unattested-context", [row("89401", "89400"), tender("89400")],
+                           [*COLUMNS, "Unknown extra original heading"])
+
+        # Eight distinct digest memberships of four assessed/flagged Awards,
+        # plus a fifth canonical Award observed without a separate line.
+        shared = [*selected_a, tender("89200"), *selected_b, tender("89300")]
+        multi_rows = [*shared, row("89501", "89500")]
+        multi_a = original("multi-first", multi_rows)
+        multi_b = original("multi-second", list(reversed(multi_rows)))
+
+        # Both support rows may be independent, unflagged assessed Awards.
+        # Adding the owner and supporting-line minima would falsely reject.
+        overlap = original("overlap", [
+            row("89601", "89600"), row("89602", "89600", "2", "80,000.00", "70,000.00"),
+            row("89701", "89700"), row("89702", "89700", "2", "80,000.00", "80,000.00"),
+        ])
+
+        n = 4350
+        huge_item, huge_contract = "9" * n + ".99", "1" + "0" * n + ".00"
+        huge = original("huge-optional-layout", [
+            row("89801", "89800", item=huge_item, contract=huge_contract, abc=huge_contract),
+            tender("89800", item="0.01", abc=huge_contract),
+        ], [HEADER_ALIASES.get(h, h) for h in COLUMNS if h != "Business Category"])
+
+        same = row("89901", "89900")
+        good_digest = original("good-digest", [same, tender("89900")])
+        veto_digest = original("veto-digest", [
+            dict(same, **{"Award Reference No.": "00089901"}),
+            tender("89900", item="100,000.01"),
+        ])
+
+        stages = {
+            "repeat_anchors": stage("repeat", [(repeated, RELEASE)]),
+            "dense_alias": stage("dense", [(dense, RELEASE), (dense, ALIAS)]),
+            "unknown_context": stage("unknown", [(dense, RELEASE), (dense, ALIAS), (unknown, LATER)]),
+            "multi": stage("multi", [(multi_a, RELEASE), (multi_b, LATER)]),
+            "overlap": stage("overlap", [(overlap, RELEASE)]),
+            "huge_optional_alias": stage("huge", [(huge, RELEASE), (huge, ALIAS)]),
+            "local_veto": stage("mixed", [(good_digest, RELEASE), (veto_digest, LATER)]),
+        }
+
+        # Independently labelled coverage, not obtained from _report_valid.
+        keys = ("decoded_rows", "unusable_award_rows", "header_unattested_award_rows",
+                "nonposted_award_rows", "complete_fingerprint_award_rows", "bound_awards",
+                "assessed_awards", "unassessed_awards", "bound_digest_awards",
+                "assessed_digest_awards", "unassessed_digest_awards",
+                "at_or_below_item_budget_digest_awards", "flagged_digest_awards", "flagged_awards")
+        expected = {
+            "repeat_anchors": (3, 0, 0, 0, 3, 2, 2, 0, 2, 2, 0, 1, 1, 1),
+            "dense_alias": (12, 2, 0, 2, 8, 5, 4, 1, 5, 4, 1, 0, 4, 4),
+            "unknown_context": (14, 3, 1, 2, 8, 6, 4, 2, 6, 4, 2, 0, 4, 4),
+            "multi": (14, 4, 0, 0, 10, 5, 4, 1, 10, 8, 2, 0, 8, 4),
+            "overlap": (4, 0, 0, 0, 4, 4, 4, 0, 4, 4, 0, 2, 2, 2),
+            "huge_optional_alias": (4, 2, 0, 0, 2, 1, 1, 0, 1, 1, 0, 0, 1, 1),
+            "local_veto": (4, 2, 0, 0, 2, 1, 1, 0, 2, 1, 1, 0, 1, 1),
+        }
+        anchors = {"repeat_anchors": 2, "dense_alias": 8, "unknown_context": 8,
+                   "multi": 8, "overlap": 2, "huge_optional_alias": 2, "local_veto": 1}
+        witnesses = {}
+        for name, path in stages.items():
+            office = path / "official"
+            events = [json.loads(line) for line in (office / OBSERVATIONS_FILE).read_text(encoding="utf-8").splitlines()]
+            files = staging.json_file(office / "provenance.json")["files"]
+            actual = audit_award_line_item_budgets(events, files)
+            c = actual["coverage"]
+            self.assertEqual(actual["status"], "assessed", name)
+            self.assertEqual(tuple(c[k] for k in keys), expected[name], name)
+            self.assertEqual(c["source_rows"], c["decoded_rows"], name)
+            self.assertEqual(c["legacy_rows"], 0, name)
+            self.assertEqual(c["scope_veto_digest_awards"], int(name == "local_veto"), name)
+            self.assertEqual(c["insufficient_budgeted_lines_digest_awards"], 2 if name == "multi" else 0, name)
+            self.assertEqual(sum(len(lead["observations"]) for lead in actual["leads"]), anchors[name], name)
+            self.assertEqual(audit_award_line_item_budgets(reversed(events), reversed(files)), actual)
+            doc = {**actual, "reviewer_check": REVIEWER_CHECK, "limitations": LIMITATIONS}
+            raw = json.dumps(doc, ensure_ascii=True, allow_nan=False, indent=2) + "\n"
+            self.assertNotIn(PRIVATE, raw)
+            witnesses[name] = {"stage": str(path), "report": actual, "doc": doc, "raw": raw, "files": files}
+        giant, = witnesses["huge_optional_alias"]["report"]["leads"]
+        self.assertEqual(giant["item_budget_centavos"], "9" * 4352)
+        self.assertEqual(giant["contract_amount_centavos"], "1" + "0" * 4352)
+        self.assertEqual(giant["difference_centavos"], "1")
+        self.assertNotIn("business_category", giant["fingerprint_fields"])
+        self.assertEqual(len(giant["observations"]), 2)
+        return witnesses
+
+    @staticmethod
+    def _capacity_mutations():
+        # Thirteen historically accepted but infeasible, balanced envelopes.
+        # Each mutation edits coverage only; actual lead/citation bodies,
+        # stage bytes and source metadata remain genuine.
+        return (
+            ("repeat_anchors", "physical bound rows cannot reuse selected anchors", {
+                "bound_awards": 1, "bound_digest_awards": 1, "unassessed_awards": 1, "unassessed_digest_awards": 1}),
+            ("dense_alias", "alias-weighted supporting line capacity", {
+                "unusable_award_rows": -1, "incomplete_fingerprint_award_rows": 1}),
+            ("unknown_context", "unattested unusable rows cannot support budgeted line counts", {
+                "unusable_award_rows": -1, "incomplete_fingerprint_award_rows": 1}),
+            ("multi", "remaining assessed unique Awards require distinct digest memberships", {
+                "assessed_awards": 1, "unassessed_awards": -1}),
+            ("multi", "remaining bound unique Awards require distinct digest memberships", {
+                "bound_awards": 2, "assessed_awards": 1, "unassessed_awards": 1}),
+            ("unknown_context", "unattested bound Award cannot become ambiguous-only", {
+                "unassessed_awards": -2, "unassessed_digest_awards": -2,
+                "ambiguous_awards": 2, "ambiguous_digest_awards": 2}),
+            ("unknown_context", "header-unattested count beyond unattested retained rows", {
+                "header_unattested_award_rows": 2, "nonposted_award_rows": -2}),
+            ("unknown_context", "implied unattested unusable exceeds total unusable", {
+                "header_unattested_award_rows": -1, "unusable_award_rows": -2,
+                "incomplete_fingerprint_award_rows": 3}),
+            ("unknown_context", "assessed digest memberships exceed eligible physical rows", {
+                "bound_digest_awards": 2, "assessed_digest_awards": 3, "unassessed_digest_awards": -1,
+                "at_or_below_item_budget_digest_awards": 3, "bound_awards": -1, "unassessed_awards": -1}),
+            ("repeat_anchors", "physical assessed rows cannot reuse selected anchors", {
+                "bound_awards": 1, "bound_digest_awards": 1, "assessed_awards": 1,
+                "assessed_digest_awards": 1, "at_or_below_item_budget_digest_awards": 1}),
+            ("dense_alias", "alias-weighted bound membership capacity", {
+                "nonposted_award_rows": -2, "unusable_award_rows": 2}),
+            ("dense_alias", "alias-weighted assessed complete-row capacity", {
+                "assessed_awards": 1, "unassessed_awards": -1, "assessed_digest_awards": 1,
+                "unassessed_digest_awards": -1, "at_or_below_item_budget_digest_awards": 1}),
+            ("dense_alias", "unresolved rows cannot supply other-line budget support", {
+                "nonposted_award_rows": -1, "unresolved_award_rows": 1}),
+        )
+
+    def test_independent_capacity_hardening_refuses_all_thirteen_balanced_impossible_reports(self):
+        from unittest.mock import patch
+        import award_line_item_budget_audit as engine
+        from tools import audit_award_line_item_budgets as cli
+
+        witnesses = self._capacity_witnesses()
+        before = self.inventory()
+        for name, witness in witnesses.items():
+            with self.subTest(genuine=name):
+                self.assertEqual(cli.report(witness["stage"]), witness["doc"])
+                # Adapter output byte parity with actual producer's exact
+                # prior public contract, including giant cents/alias layouts.
+                self.assertEqual(json.dumps(cli.report(witness["stage"]), ensure_ascii=True,
+                                            allow_nan=False, indent=2) + "\n", witness["raw"])
+        faults = []
+        for name, description, deltas in self._capacity_mutations():
+            witness = witnesses[name]
+            bad = copy.deepcopy(witness["report"])
+            for key, delta in deltas.items():
+                bad["coverage"][key] += delta
+            self.assertTrue(all(type(v) is int and v >= 0 for v in bad["coverage"].values()))
+            self.assertEqual(bad["leads"], witness["report"]["leads"])
+            c = bad["coverage"]
+            self.assertEqual(c["source_rows"], c["decoded_rows"] + c["legacy_rows"])
+            self.assertEqual(c["decoded_rows"], sum(c[k] for k in (
+                "unusable_award_rows", "header_unattested_award_rows", "nonposted_award_rows",
+                "unresolved_award_rows", "incomplete_fingerprint_award_rows", "complete_fingerprint_award_rows")))
+            self.assertEqual(c["bound_awards"], c["assessed_awards"] + c["ambiguous_awards"] + c["unassessed_awards"])
+            self.assertEqual(c["bound_digest_awards"],
+                             c["assessed_digest_awards"] + c["ambiguous_digest_awards"] + c["unassessed_digest_awards"])
+            self.assertEqual(c["assessed_digest_awards"], c["flagged_digest_awards"] +
+                             c["at_or_below_item_budget_digest_awards"] + c["above_notice_abc_digest_awards"])
+            with self.subTest(impossible=description), \
+                    patch.object(engine, "audit_award_line_item_budgets", return_value=bad):
+                with self.assertRaises(ValueError) as error:
+                    cli.report(witness["stage"])
+                self.assertEqual(str(error.exception), "Unexpected Award/Item Budget comparison report.")
+            faults.append({"stage": witness["stage"], "report": bad})
+        self.assertEqual(len(faults), 13)
+        self.assertEqual(self.inventory(), before)
+
+        # Exercise the standalone process boundary as well; keep large
+        # synthetic giant-cent fixtures in a read-only input file rather
+        # than embedding them in a Windows command line. Only the producing
+        # engine's return is patched, never the validator or CLI.
+        fixture_path = self.root / "capacity-adapter-fixtures.json"
+        fixture_path.write_text(json.dumps({"valid": list(witnesses.values()), "faults": faults},
+                                          ensure_ascii=True), encoding="utf-8")
+        bootstrap = f"""
+import contextlib, io, json, sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,{str(TOOLS.parent)!r})
+import award_line_item_budget_audit as engine
+from tools import audit_award_line_item_budgets as cli
+fixture=json.loads(Path({str(fixture_path)!r}).read_text(encoding='utf-8'))
+def run(stage, value=None):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(contextlib.redirect_stdout(out))
+        stack.enter_context(contextlib.redirect_stderr(err))
+        if value is not None:
+            stack.enter_context(patch.object(engine,'audit_award_line_item_budgets',return_value=value))
+        code=cli.main(['--stage-dir',stage])
+    return code,out.getvalue(),err.getvalue()
+for fixture_case in fixture['valid']:
+    stage, raw = fixture_case['stage'],fixture_case['raw']
+    assert run(stage)==(0,raw,'')
+    assert run(stage,fixture_case['report'])==(0,raw,'')
+for fixture_case in fixture['faults']:
+    code,out,err=run(fixture_case['stage'],fixture_case['report'])
+    assert code==1 and out==''
+    assert json.loads(err)=={{'status':'error','error':'invalid_or_incomplete_stage'}}
+print(json.dumps({{'genuine':len(fixture['valid']),'patched_valid':len(fixture['valid']),'refused':len(fixture['faults'])}}))
+"""
+        proc = self.invoke("--stage-dir", witnesses["repeat_anchors"]["stage"], bootstrap=bootstrap)
+        self.assertEqual((proc.returncode, proc.stderr, json.loads(proc.stdout)), (0, "", {
+            "genuine": 7, "patched_valid": 7, "refused": 13,
+        }))
+
+
 
 if __name__ == "__main__":
     unittest.main()

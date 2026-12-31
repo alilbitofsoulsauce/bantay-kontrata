@@ -139,6 +139,29 @@ def _report_valid(result, files):
     if (not _coverage_valid(c, len(leads), manifest)
             or result["status"] != ("assessed" if c["assessed_digest_awards"] else "unavailable")):
         return False
+    # These are necessary inventory bounds, not reconstructed per-Award
+    # histories. One physical digest can have several release aliases.
+    physical_counts = {digest: count for (_, digest), (count, origin, _, _) in manifest.items()
+                       if origin == _DECODED}
+    physical_count = sum(physical_counts.values())
+    eligible_physical = sum(count for digest, count in physical_counts.items()
+                            if digest not in unattested)
+    unattested_rows = sum(count for (_, digest), (count, origin, _, _) in manifest.items()
+                          if origin == _DECODED and digest in unattested)
+    attested_rows = c["decoded_rows"] - unattested_rows
+    unattested_unusable = unattested_rows - c["header_unattested_award_rows"]
+    assessed_remaining = c["assessed_digest_awards"] - c["flagged_digest_awards"]
+    bound_remaining = c["bound_digest_awards"] - c["flagged_digest_awards"]
+    if (not 0 <= unattested_unusable <= c["unusable_award_rows"]
+            or c["header_unattested_award_rows"] > unattested_rows
+            or sum(c[k] for k in ("nonposted_award_rows", "unresolved_award_rows",
+                                  "incomplete_fingerprint_award_rows",
+                                  "complete_fingerprint_award_rows")) > attested_rows
+            or c["assessed_digest_awards"] > eligible_physical
+            or c["assessed_awards"] - c["flagged_awards"] > assessed_remaining
+            or c["bound_awards"] - c["flagged_awards"] > bound_remaining
+            or (c["header_unattested_award_rows"] > 0 and c["unassessed_awards"] == 0)):
+        return False
     releases = defaultdict(set)
     for (release, digest), (_, origin, _, _) in manifest.items():
         if origin == _DECODED:
@@ -151,7 +174,7 @@ def _report_valid(result, files):
     bid_scope_counts, bid_scope_lines = {}, defaultdict(set)
     citations_by_edition = Counter()
     previous_lead = None
-    total_citations = total_chars = 0
+    total_citations = total_chars = physical_citations = 0
     for lead in leads:
         if (type(lead) is not dict or set(lead) != {
                 "case_id", "award_reference", "tender_case_id", "bid_reference", "line_item_number",
@@ -244,6 +267,7 @@ def _report_valid(result, files):
             aliases.add(release)
         if any(aliases != releases[digest] for _, aliases in physical_rows.values()):
             return False
+        physical_citations += len(physical_rows)
         bid_lines.add((bid, line))
         tenders.add(bid)
         total_chars += len(json.dumps(lead, ensure_ascii=True, allow_nan=False, separators=(",", ":")))
@@ -260,8 +284,22 @@ def _report_valid(result, files):
     if any(citations_by_edition[key] + needed_by_digest[key[1]] > expected
            for key, (expected, origin, _, _) in manifest.items() if origin == _DECODED):
         return False
+    # Supporting lines can occupy complete other-Award rows (including
+    # known nonposted context) or genuine Tender-only rows, but not
+    # incomplete/unattested numbered-line evidence. An unreported supporting
+    # row can also satisfy a remaining Award-membership floor: check these
+    # necessary capacity bounds separately, never add them together.
+    alias_support_rows = sum(needed * len(releases[digest])
+                             for digest, needed in needed_by_digest.items())
+    support_capacity = (c["complete_fingerprint_award_rows"] + c["nonposted_award_rows"]
+                        + c["unusable_award_rows"] - unattested_unusable)
     return (
         total_citations <= c["complete_fingerprint_award_rows"]
+        and physical_citations + assessed_remaining <= eligible_physical
+        and physical_citations + bound_remaining <= physical_count
+        and total_citations + assessed_remaining <= c["complete_fingerprint_award_rows"]
+        and total_citations + bound_remaining <= c["decoded_rows"] - c["unusable_award_rows"]
+        and total_citations + alias_support_rows <= support_capacity
         and len(award_contexts) == c["flagged_awards"]
         and len(bid_lines) == c["flagged_bid_line_pairs"]
         and len(tenders) == c["flagged_tenders"]

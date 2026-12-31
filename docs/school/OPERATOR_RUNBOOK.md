@@ -653,7 +653,41 @@ In **Case Workspace**, open **Recorded Award amount above Item Budget (within no
 
 First obtain the issued invitation/Bid Data Sheet and applicable bulletins to identify the actual unit of award and applicable lot. Then compare the signed contract/order scope and Price Schedule on the same basis. The recorded numbered line alone cannot establish whether the award covered that line, a grouped lot or another approved scope. A synthetic source row with Item Budget PHP 20,000, Contract Amount PHP 30,000 and notice ABC PHP 100,000 meets the narrow predicate even if separately obtained documents show a signed PHP 30,000 whole-lot award within a documented PHP 35,000 lot ceiling. If the issued lot and signed priced schedule are missing, scope remains unresolved. Neither scenario is a payment finding. The [GPPB historical opinion on lot procurement](https://www.gppb.gov.ph/npm-no-043-2014/) and [Goods Price Schedule form](https://www.gppb.gov.ph/wp-content/uploads/2025/07/NGPA_Price-Schedule-for-Goods-Offered-from-within-the-Philippines.pdf) illustrate why award unit and price basis matter; do not apply a historical opinion or template as an adjudication rule for these extracts. Do not divide or multiply by requested quantity, adjust taxes, or infer an actual approved ceiling, overpayment or wrongdoing from the report.
 
-This panel supplies the stage pins and exact row citation, not a one-click original-file verifier for this diagnostic. Check the source and full relevant scope as above, preserving the versioned archive and original file. No scores, ranked exports, notes or live data are changed.
+This panel supplies the stage pins and exact row citation. Prepare the metadata-only locator below for independent local original-file replay; there is not yet a one-click locator download in this panel. No scores, ranked exports, notes or live data are changed.
+
+**Replay an exact Award item-budget citation against its original.** Use the exact raw versioned source-stage manifest and observation archive from the private viewing build, plus the original CSV/TSV container for the chosen physical source digest. This is a separate local verifier for this diagnostic, not the generic or repeated-Award source locator. Select the precise typed Award, recorded Bid, numbered line, physical digest and one cited release/row. The original logical data-record number counts from 1 after the header in the full national extract before buyer filtering, not a text-line number. Prepare private UTF-8 JSON of at most 16 KiB (including any UTF-8 BOM), with exactly ten keys and the exact ordered 21 field names. Use canonical positive ASCII decimal strings for the IDs and row number, full lowercase SHA-256 hex digests, and exact release. Copy the two **raw source-stage** digest pins, not the viewing snapshot or model-input normalized-text hashes. The following fictional example is only the locator shape; replace all identifiers and digests with the exact selected citation.
+
+~~~json
+{
+  "schema": "bantay-award-line-item-budget-source-locator/v1",
+  "case_id": "philgeps:award:88201",
+  "bid_reference": "88002",
+  "line_item_number": "1",
+  "source_release": "2029Q1",
+  "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_record_number": "2",
+  "stage_provenance_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "stage_observation_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "fields": [
+    "award_reference", "buyer", "bid_reference", "solicitation_number",
+    "notice_title", "classification", "procurement_mode", "published_date",
+    "closing_date", "approved_budget_php", "line_item_number", "item_name",
+    "quantity", "unit_of_measure", "item_budget_php", "award_title",
+    "awardee", "award_date", "award_published_date", "contract_amount_php",
+    "award_notice_status"
+  ]
+}
+~~~
+
+Run the pinned validation Python with each of the three explicit local paths exactly once:
+
+~~~powershell
+& $py -B tools/verify_award_line_item_budget_source_row.py --stage-dir $stageRoot --source-file $originalFile --locator-file $locatorFile
+~~~
+
+The verifier checks the two exact raw stage files, recomputes the strict source-only diagnostic and requires current exact membership of the selected citation. It independently checks the relevant recorded scope in the supplied exact original: all retained buyer rows for the selected canonical Bid (including other numbered lines and summary rows), **or** the selected canonical Award even if a row names another Bid or line. It compares all 37 mapped field positions and exact logical anchors within that physical file, not just the selected displayed cells. Missing required or unsupported/unattested headings, incomplete alias or count proof, extra/missing or changed relevant rows, or an incomplete/ambiguous comparison cannot produce a match. A documented supported optional heading omission does not establish a blank source cell and is not filled from another edition. Other physical source digests' stage observations stay pinned and are used in the recomputed report, but their original files are not independently verified by this one invocation. Unrelated rows outside the selected Bid/Award union are not individually replayed. A successful match supplies the selected 21 literal source cells only, not other supporting-row values, and does not authenticate the portal, establish complete historical coverage, an operative award basis, approved ceiling, payment or wrongdoing.
+
+Keep the result, source and locator private. On a valid match the command exits 0 with a JSON object containing schema version, status and the selected cells; an unavailable or mismatched valid request returns status-only JSON and exit 1. Invalid local paths or malformed locators receive a generic sanitized refusal, exit 1; invalid arguments exit 2. No raw values appear in a refusal. Do not edit a stage or locator to manufacture membership. Preserve the exact historical provenance manifest, observation archive, original bytes, locator and pinned runtime; the verifier does not need the scored dashboard, current release pointer or review database. Fresh imports or whitespace-only reserialization can change raw stage pins even when the source meaning is unchanged. Match the issued invitation, lot basis and signed price schedule separately as above.
 
 
 **Check apparent agreement between recorded amounts.** Use the local staging root **containing** `official`. This read-only command prints a JSON report; it does not change scoring, rankings or review notes.
