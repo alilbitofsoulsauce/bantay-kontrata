@@ -4086,8 +4086,10 @@ function drawAward(d) {
   drawCaseActions(container, "award", d, refreshPrint);
   container.append(factBlock(facts));
   container.append(node("p", GUARDRAIL_TEXT, "xai-guardrail"));
-  drawDualForestCard(container, d, data.award);
   drawVerificationAndStatutory(container, "award", d, data.award, inputs);
+  drawTenderEvidence(container, d);
+  drawCaseReview(container, "award", d);
+  drawDualForestCard(container, d, data.award);
   drawWaterfallSection(container, d, data.award, awardState, inputContexts);
   drawFourModeAttribution(container, d, data.award, awardState, inputContexts);
   drawRecourseAndWhatIf(container, "award", d, data.award, {
@@ -4100,8 +4102,6 @@ function drawAward(d) {
     format:x => money.format(x)
   });
   drawPeerComparators(container, "award", d);
-  drawTenderEvidence(container, d);
-  drawCaseReview(container, "award", d);
 }
 
 function drawTender(d) {
@@ -4154,20 +4154,7 @@ function drawTender(d) {
   drawCaseActions(container, "tender", d, refreshPrint);
   container.append(factBlock(facts.map(([label, ...rest]) => [label === "Bid window" ? "Portal interval" : label, ...rest])));
   container.append(node("p", GUARDRAIL_TEXT, "xai-guardrail"));
-  drawDualForestCard(container, d, data.tender);
   drawVerificationAndStatutory(container, "tender", d, data.tender, inputs);
-  drawWaterfallSection(container, d, data.tender, tenderState, inputContexts);
-  drawFourModeAttribution(container, d, data.tender, tenderState, inputContexts);
-  drawRecourseAndWhatIf(container, "tender", d, data.tender, {
-    title:"What if the portal interval changed?",
-    eligibility:"Too few past tenders in this procurement mode to compare intervals.",
-    guidance:"Test window lengths observed in the same procurement mode.",
-    inputLabel:"Hypothetical portal interval",
-    inputId:"tenderScenarioSlider",
-    field:"days",
-    format:x => number.format(x) + " days"
-  });
-  drawPeerComparators(container, "tender", d);
 
   const box = node("div", "", "source-card");
   const awardCount = d.observed_official_awards;
@@ -4193,8 +4180,21 @@ function drawTender(d) {
   box.append(node("p", coverageNote, "small"));
   if (typeof drawAwardStatusContextLinks === "function") drawAwardStatusContextLinks(box, "tender", d);
   container.append(box);
-  drawRelatedNotices(container, d);
   drawCaseReview(container, "tender", d);
+  drawDualForestCard(container, d, data.tender);
+  drawRelatedNotices(container, d);
+  drawWaterfallSection(container, d, data.tender, tenderState, inputContexts);
+  drawFourModeAttribution(container, d, data.tender, tenderState, inputContexts);
+  drawRecourseAndWhatIf(container, "tender", d, data.tender, {
+    title:"What if the portal interval changed?",
+    eligibility:"Too few past tenders in this procurement mode to compare intervals.",
+    guidance:"Test window lengths observed in the same procurement mode.",
+    inputLabel:"Hypothetical portal interval",
+    inputId:"tenderScenarioSlider",
+    field:"days",
+    format:x => number.format(x) + " days"
+  });
+  drawPeerComparators(container, "tender", d);
 }
 
 /* ---------- TAB 3: LIVE XAI TRIAGE ---------- */
