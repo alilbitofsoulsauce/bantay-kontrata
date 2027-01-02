@@ -477,6 +477,10 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 .award-line-budget-raw,.award-line-budget-citations strong,.award-line-budget-difference{white-space:pre-wrap;overflow-wrap:anywhere}
 .award-line-budget-difference{font-weight:600}
 .award-line-budget-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+#awardLineItemBudgetAuditDetail .award-line-budget-source-locator,#awardLineItemBudgetAuditDetail .source-locator-output{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#awardLineItemBudgetAuditDetail .source-locator-save{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#awardLineItemBudgetAuditDetail .source-locator-output label{display:block}
+#awardLineItemBudgetAuditDetail .source-locator-json{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:4px;font:inherit;font-family:monospace;resize:vertical}
 #awardContractPeriodAudit{margin:0 0 12px;overflow-wrap:anywhere}
 #awardContractPeriodAudit summary{min-height:44px}
 #awardContractPeriodAuditPicker{margin-bottom:12px}
@@ -9364,6 +9368,7 @@ function renderAwardLineItemBudgetAudit(){
   if(!view.occurrences.length)return;
   picker.hidden=false;
   let generation=0,query="",resultPage=0,activeLead=null,citationPage=0;
+  let revokeCurrentSourceLocators=()=>{};
   const owned=()=>panel.awardLineItemBudgetInstance===instance;
   const currentOwner=()=>owned() && privateView() && data===owner && data.snapshot_id===snapshot &&
     owner[fieldKey]===report && owner[bindingKey]===binding && owner.model_inputs===modelInputs &&
@@ -9381,7 +9386,9 @@ function renderAwardLineItemBudgetAudit(){
   const active=()=>currentOwner() && !workspace.hidden && !panel.hidden && panel.open && !picker.hidden &&
     visible(panel) && visible(status) && visible(picker) && visible(search) && !search.disabled;
   function retire(){
-    generation++;workspace.printIntent=null;results.replaceChildren();detail.replaceChildren();
+    generation++;workspace.printIntent=null;
+    const revoke=revokeCurrentSourceLocators;revokeCurrentSourceLocators=()=>{};revoke();
+    results.replaceChildren();detail.replaceChildren();
     activeLead=null;citationPage=0;
   }
   function fail(){
@@ -9389,34 +9396,44 @@ function renderAwardLineItemBudgetAudit(){
     retire();picker.hidden=true;status.textContent=unavailable;
     if(!privateView()){panel.hidden=true;panel.open=false;search.value="";}
   }
-  // Exact static DOM proof for this screen-only page. No dynamic locator
-  // subtrees are admitted. Native text nodes are checked individually; the
-  // reduced element-only test DOM exposes generated own text as a prefix.
-  function treeProof(root){
+  // Exact static DOM proof; only a registered output identity may contain
+  // the current helper-generated fallback. Native child text nodes remain pinned.
+  function treeProof(root,registeredOutputs=new Map()){
     const slots=[];
+    // Native DOM exposes text nodes explicitly. The reduced source-panel
+    // test DOM exposes element children and an aggregate text getter; its
+    // generated own text is the prefix preceding the children's exact text.
     function ownText(el,children){
-      const tail=children.map(child=>child.textContent).join(""),text=el.textContent;
-      return text.endsWith(tail)?text.slice(0,text.length-tail.length):null;
+      const joined=children.map(child=>child.textContent).join("");
+      const text=el.textContent;
+      return text.endsWith(joined)?text.slice(0,text.length-joined.length):null;
     }
     function walk(el){
-      const children=Array.from(el.children),direct=el.nodeType===1 && el.childNodes?
-        Array.from(el.childNodes,n=>[n,n.nodeValue]):null;
-      slots.push({el,parent:el.parentElement,children,direct,text:direct===null?ownText(el,children):null,
-        cls:el.className,tag:el.tagName,id:el.id,hidden:el.hidden,disabled:el.disabled,type:el.type,
-        aria:el.getAttribute("aria-label"),role:el.getAttribute("role"),style:el.getAttribute("style"),
-        ariaHidden:el.getAttribute("aria-hidden"),selectionKey:el.dataset?.selectionKey,caseId:el.dataset?.caseId,
-        click:el.onclick,value:el.value});
-      for(const child of children)walk(child);
+      const output=registeredOutputs.get(el), children=Array.from(el.children);
+      const direct=el.nodeType===1 && el.childNodes ? Array.from(el.childNodes,node=>[node,node.nodeValue]) : null;
+      slots.push({el,parent:el.parentElement,output,children,direct,text:direct===null?ownText(el,children):null,
+        cls:el.className,id:el.id,tag:el.tagName,hidden:el.hidden,disabled:el.disabled,type:el.type,
+        label:el.getAttribute("aria-label"),pressed:el.getAttribute("aria-current"),role:el.getAttribute("role"),
+        style:el.getAttribute("style"),ariaHidden:el.getAttribute("aria-hidden"),
+        selectionKey:el.dataset?.selectionKey,caseId:el.dataset?.caseId,click:el.onclick,
+        value:el.value,readOnly:el.readOnly,rows:el.rows,spellcheck:el.spellcheck});
+      if(!output)for(const child of children)walk(child);
     }
     walk(root);
     return ()=>slots.every(s=>{
       const e=s.el;
-      if(!e.isConnected || e.parentElement!==s.parent || e.className!==s.cls || e.tagName!==s.tag ||
-          e.id!==s.id || e.hidden!==s.hidden || e.disabled!==s.disabled || e.type!==s.type ||
-          e.getAttribute("aria-label")!==s.aria || e.getAttribute("role")!==s.role ||
-          e.getAttribute("style")!==s.style || e.getAttribute("aria-hidden")!==s.ariaHidden ||
-          e.dataset?.selectionKey!==s.selectionKey || e.dataset?.caseId!==s.caseId || e.onclick!==s.click || e.value!==s.value ||
-          e.children.length!==s.children.length || !s.children.every((child,i)=>e.children[i]===child))return false;
+      if(!e.isConnected || e.parentElement!==s.parent || e.className!==s.cls ||
+          e.id!==s.id || e.tagName!==s.tag || e.hidden!==s.hidden || e.disabled!==s.disabled || e.type!==s.type ||
+          e.getAttribute("aria-label")!==s.label || e.getAttribute("aria-current")!==s.pressed ||
+          e.getAttribute("role")!==s.role || e.getAttribute("style")!==s.style ||
+          e.getAttribute("aria-hidden")!==s.ariaHidden || e.dataset?.selectionKey!==s.selectionKey ||
+          e.dataset?.caseId!==s.caseId || e.onclick!==s.click || e.value!==s.value ||
+          e.readOnly!==s.readOnly || e.rows!==s.rows || e.spellcheck!==s.spellcheck) return false;
+      // Only the exact output identity registered for this page is dynamic.
+      // Its own validator checks empty state or the latest helper-generated
+      // fallback, not arbitrary elements bearing a locator CSS class.
+      if(s.output)return s.output.validOutput();
+      if(e.children.length!==s.children.length || !s.children.every((child,i)=>e.children[i]===child))return false;
       if(s.direct!==null)return e.childNodes.length===s.direct.length &&
         s.direct.every(([child,value],i)=>e.childNodes[i]===child && child.nodeValue===value);
       return s.text!==null && ownText(e,s.children)===s.text;
@@ -9451,7 +9468,7 @@ function renderAwardLineItemBudgetAudit(){
     }
     return {register(button,callback){
       button.onclick=()=>{if(matches(button)){workspace.printIntent=null;workspace.cancelSourceIndexReturn?.();callback();}};
-    },seal(){proof=treeProof(root);},matches};
+    },seal(registeredOutputs){proof=treeProof(root,registeredOutputs);},matches};
   }
   const selectionKey=lead=>lead.case_id+"|"+lead.source_sha256;
   const labelRef=s=>s.length<=48?s:s.slice(0,20)+"…"+s.slice(-12)+" ("+s.length+" digits)";
@@ -9487,7 +9504,7 @@ function renderAwardLineItemBudgetAudit(){
     actions.seal();
     if(focus)list.querySelector("button")?.focus();
   }
-  function drawAwardLineItemBudgetEvidence(target,lead,page,printed){
+  function drawAwardLineItemBudgetEvidence(target,lead,page,printed,addCitation=null){
     const from=page*pageSize,to=Math.min(from+pageSize,lead.observations.length);
     const labels=["Procuring Entity (PE)","Recorded Bid Reference No.","Solicitation No.","Notice Title","Classification",
       "Procurement Mode","Published Date (notice)","Closing Date","Approved Budget of the Contract (notice ABC)",
@@ -9523,13 +9540,15 @@ function renderAwardLineItemBudgetAudit(){
       literal("p","Citation positions "+(from+1)+"–"+to+" of "+lead.observations.length+
         " listed citations for this Award in this digest. Source row ordinals exclude the header and precede Tagum filtering. "+
         "Import times are observation metadata, not event, posting or amendment times.","small"));
+    if(!printed && addCitation)target.append(literal("p","Save the metadata-only locator beside an exact citation for local source replay. It identifies the reviewed Award, recorded Bid and line, source row and stage, not amounts, titles, dates, quantity, status or review notes. Saving a locator is not source verification.","small"));
     const list=literal("ul","","evidence-list award-line-budget-citations");
-    for(const row of lead.observations.slice(from,to)){
-      const li=literal("li");
+    for(let index=from;index<to;index++){
+      const row=lead.observations[index],li=literal("li");
       li.append(literal("strong","Edition "+row.source_release+" · Logical CSV data row "+row.source_record_number+" (header excluded)"),
         literal("p","Source SHA-256: "+row.source_sha256,"source-comparison-id"),
         literal("p","Raw Award Reference No.:","small"),literal("p",row.raw_award_reference,"award-line-budget-raw"),
         literal("p","Imported observation: "+(row.observed_at===null?"not recorded":row.observed_at),"small"));
+      if(!printed && addCitation)addCitation(li,list,row,index);
       list.append(li);
     }
     target.append(list,literal("p",(printed?"This print includes only":"This page shows only")+
@@ -9540,6 +9559,92 @@ function renderAwardLineItemBudgetAudit(){
         "A recorded single line and a whole-lot Award may be different scopes and cannot settle the applicable ceiling. Do not divide by quantity or apply a tax adjustment."),
       literal("p",guidance.reviewer_check),literal("p",guidance.limitations,"small"));
   }
+  function addAwardLineItemBudgetSourceLocator(item,list,row,index,lead,actions,fixedPage,routeEpoch,controls,registeredOutputs){
+    if(typeof addLocalSourceLocatorControl!=="function")return;
+    const wrapper=literal("div","","award-line-budget-source-locator");
+    const locator={
+      schema:"bantay-award-line-item-budget-source-locator/v1",
+      case_id:lead.case_id,
+      bid_reference:lead.bid_reference,
+      line_item_number:lead.line_item_number,
+      source_release:row.source_release,
+      source_sha256:row.source_sha256,
+      source_record_number:row.source_record_number,
+      stage_provenance_sha256:binding.provenance_sha256,
+      stage_observation_sha256:binding.observation_sha256,
+      fields:["award_reference",...repeatedAwardFingerprintFields()]
+    };
+    // Identifiers can be arbitrarily long. Keep labels and filename bounded
+    // without truncating any identity in the actual locator or visible card.
+    const context="selected Award "+labelRef(lead.award_reference)+", Bid "+labelRef(lead.bid_reference)+
+      ", line "+labelRef(lead.line_item_number)+
+      ", edition "+row.source_release+", logical row "+row.source_record_number+", file "+row.source_sha256;
+    const accessibleName="Save source locator for "+context, fallbackLabel="Locator JSON (read-only) for "+context;
+    const filename="bantay-award-line-item-budget-"+row.source_release+"-"+row.source_sha256+
+      "-row-"+row.source_record_number+"-stage-"+binding.observation_sha256.slice(0,12)+".json";
+    let control=null, revoked=false, fallbackProof=null;
+    const key=selectionKey(lead);
+    const sameRoute=()=>owned() && generation===routeEpoch && activeLead===lead &&
+      citationPage===fixedPage && view.bySelection.get(key)===lead && lead.observations[index]===row &&
+      row.source_sha256===lead.source_sha256 && index>=fixedPage*pageSize && index<(fixedPage+1)*pageSize;
+    function revoke(){
+      revoked=true;fallbackProof=null;
+      if(control){control.save.disabled=true;control.output.replaceChildren();}
+    }
+    function stale(){
+      // A current invalid/tampered page is unavailable. A stale callback
+      // from an old generation may clear only its own captured controls.
+      if(sameRoute())fail();
+      revoke();return false;
+    }
+    const current=save=>{
+      if(revoked || !sameRoute())return stale();
+      try {
+        if(!control || save!==control.save || item.parentElement!==list || list.parentElement!==detail ||
+            list.children[index-fixedPage*pageSize]!==item || wrapper.parentElement!==item || save.parentElement!==wrapper ||
+            wrapper.children.length!==2 || wrapper.children[0]!==save || wrapper.children[1]!==control.output ||
+            control.output.parentElement!==wrapper || save.textContent!=="Save source locator" ||
+            save.getAttribute("aria-label")!==accessibleName || !visible(wrapper) || !actions.matches(save))return stale();
+      } catch { return stale(); }
+      workspace.printIntent=null; workspace.cancelSourceIndexReturn?.();
+      return true;
+    };
+    // Helper applies the exact pretty ASCII UTF-8 + LF 16 KiB bound and
+    // supplies the same requested-download/manual-fallback bytes.
+    addLocalSourceLocatorControl(wrapper,locator,accessibleName,filename,current,fallbackLabel,true);
+    item.append(wrapper);
+    if(wrapper.children.length!==2)return; // over-limit static message; no save control
+    const save=wrapper.children[0], output=wrapper.children[1], expected=JSON.stringify(locator,null,2)+"\n";
+    const emptyOutput=()=>output.children.length===0 && output.textContent==="" &&
+      (!output.childNodes || output.childNodes.length===0);
+    function generatedFallback(){
+      if(output.children.length!==2)return false;
+      const [message,label]=Array.from(output.children), field=label.children[0];
+      return message.tagName==="P" && message.className==="small" && message.getAttribute("role")==="status" &&
+        message.children.length===0 &&
+        ["Download requested. If no file appeared, save the JSON below as a .json file.",
+          "Download unavailable. Save the JSON below as a .json file."].includes(message.textContent) &&
+        label.tagName==="LABEL" && label.children.length===1 && label.textContent==="Locator JSON (read-only)" &&
+        field?.tagName==="TEXTAREA" && field.className==="source-locator-json" && field.value===expected &&
+        field.readOnly===true && field.rows===6 && field.spellcheck===false && !field.disabled &&
+        field.getAttribute("aria-label")===fallbackLabel && field.textContent==="" &&
+        output.textContent===message.textContent+label.textContent &&
+        (!output.nodeType || output.childNodes.length===2);
+    }
+    const validOutput=()=>!revoked && (fallbackProof===null?emptyOutput():generatedFallback() && fallbackProof());
+    control=Object.freeze({save,output,wrapper,item,row,index,revoke,validOutput});
+    controls.push(control);registeredOutputs.set(output,control);
+    const perform=save.onclick;
+    save.onclick=()=>{
+      try {perform();} catch {stale();return;}
+      if(revoked)return;
+      // Only capture the helper's own synchronous fallback after a valid
+      // click. If an interposed synchronous event retired this page, never
+      // retain or validate the old output against a newer selection.
+      if(!sameRoute() || !currentOwner() || !visible(wrapper) || !generatedFallback()){stale();return;}
+      fallbackProof=treeProof(output);
+    };
+  }
   function openLead(lead,page,focus=false){
     const key=selectionKey(lead);
     if(!currentOwner() || view.bySelection.get(key)!==lead || !Number.isSafeInteger(page) || page<0 ||
@@ -9549,13 +9654,16 @@ function renderAwardLineItemBudgetAudit(){
       print=actionButton("Print / Save selected Award source page","award-line-budget-print");
     print.id=prefix+"Print";
     actions.register(back,()=>drawResults(true));detail.append(back,print);
-    drawAwardLineItemBudgetEvidence(detail,lead,page,false);
+    const fixedPage=citationPage,routeEpoch=generation,controls=[],registeredOutputs=new Map();
+    revokeCurrentSourceLocators=()=>{for(const control of controls)control.revoke();};
+    drawAwardLineItemBudgetEvidence(detail,lead,fixedPage,false,(item,list,row,index)=>
+      addAwardLineItemBudgetSourceLocator(item,list,row,index,lead,actions,fixedPage,routeEpoch,controls,registeredOutputs));
+    Object.freeze(controls);
     pageBar(detail,"Citations",page,lead.observations.length,actions.register,p=>openLead(lead,p,true));
-    const fixedPage=citationPage;
     print.onclick=()=>requestSourceComparison(print,panel,()=>actions.matches(print) &&
       activeLead===lead && view.bySelection.get(key)===lead && citationPage===fixedPage,
       title,target=>drawAwardLineItemBudgetEvidence(target,lead,fixedPage,true));
-    actions.seal();
+    actions.seal(registeredOutputs);
     if(focus)back.focus();
   }
   function reset(prepare=false){

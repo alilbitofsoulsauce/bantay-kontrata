@@ -35,7 +35,7 @@ PRIVATE="PRIVATE_NON_SELECTED_SOURCE"
 def _harness():
     # Reuse the native-like connected text/element DOM from the prior
     # source-only repetition panel, without its assertions or locator tests.
-    # This new panel must not use any local Blob/download transport at all.
+    # Merely viewing this panel must not use local Blob/download transport.
     h=_connected_source_harness().split("const groups=w=>",1)[0]
     def replace(a,b):
         nonlocal h
@@ -63,11 +63,33 @@ const occurrences=w=>byClass(w.results(),"award-line-budget-occurrence");
 const fields=e=>only(byClass(e,"award-line-budget-fields"),"one selected raw-cell list");
 const citations=e=>only(byClass(e,"award-line-budget-citations"),"one selected anchor list");
 const delta=e=>only(byClass(e,"award-line-budget-difference"),"exact derived comparison gap");
-const forbidden=e=>all(e).some(x=>cls(x,"source-locator-save")||cls(x,"source-locator-output")||
- cls(x,"source-locator-json")||x.tag==="textarea"||(x.tag==="a"&&(/^https?:/i.test(x.href||x.getAttribute("href")||"")||x.download)));
+const forbiddenTransport=e=>all(e).some(x=>cls(x,"source-locator-json")||x.tag==="textarea"||
+ (x.tag==="a"&&(/^https?:/i.test(x.href||x.getAttribute("href")||"")||x.download)));
+const forbidden=e=>forbiddenTransport(e)||all(e).some(x=>cls(x,"source-locator-save")||
+ cls(x,"source-locator-output")||cls(x,"award-line-budget-source-locator"));
+function exactLocatorControls(e,enabled){
+ const rows=citations(e).children;
+ for(const c of ["award-line-budget-source-locator","source-locator-save","source-locator-output"])
+  assert.equal(byClass(e,c).length,rows.length,"one registered control set per visible selected citation");
+ for(const row of rows){
+  const box=only(byClass(row,"award-line-budget-source-locator"),"one citation locator wrapper");
+  assert.equal(row.children.length,6);assert.equal(row.children[5],box);
+  const save=only(byClass(box,"source-locator-save"),"one explicit Save");
+  const output=only(byClass(box,"source-locator-output"),"one output");
+  assert.equal(save.type,"button");assert.equal(save.textContent,"Save source locator");
+  if(enabled)assert(!save.disabled,"current eligible citation enabled");
+  assert.equal(output.textContent,"");assert(!output.children.length,"no unsolicited fallback");
+ }
+ assert(!forbiddenTransport(e));
+}
 const noPrivateTransport=w=>{
  assert(!w.downloads.length&&!w.urls.size&&!w.attempts.length);
- assert(!forbidden(w.root()),"no locator, worksheet, notes or external link");
+ // Before the explicit Save action no raw fallback, local download, notes
+ // or external link may appear. Only registered citation controls can be
+ // present; a stale DOM/owner can disable those controls.
+ const e=w.root();
+ if(byClass(e,"award-line-budget-source-locator").length)exactLocatorControls(e,false);
+ else assert(!forbidden(e),"no locator, worksheet, notes or external link");
 };
 function select(w,l){
  w.search(l.case_id);const key=groupKey(l);
@@ -114,17 +136,25 @@ function exactCells(e,l,payload){
    if(!Object.values(l.raw_cells).some(v=>v.includes(marker)))assert(!s.includes(marker),"no unselected line literal");
  if(!Object.values(l.raw_cells).some(v=>v.includes("PRIVATE_OTHER_LINE_SOURCE_NOT_SELECTED")))
    assert(!s.includes("PRIVATE_OTHER_LINE_SOURCE_NOT_SELECTED"));
- assert(!all(e).some(n=>n.tag==="img"||n.tag==="script"));assert(!forbidden(e));
+ assert(!all(e).some(n=>n.tag==="img"||n.tag==="script"));
+ if(e.id==="printDossier")assert(!forbidden(e),"print has no locator or fallback");
+ else exactLocatorControls(e,true);
 }
 function exactAnchors(e,l,page){
  const list=citations(e),rows=list.children,expected=l.observations.slice(page*20,(page+1)*20);
  assert.equal(rows.length,expected.length);
  for(const [i,o] of expected.entries()){
-  const row=rows[i];assert.equal(row.tag,"li");assert.equal(row.children.length,5);
-  const s=row.textContent;
-  for(const v of [o.source_release,o.source_sha256,o.observed_at].filter(Boolean))assert(s.includes(v));
-  assert.match(s,new RegExp("row[^0-9]{0,50}"+o.source_record_number+"\\b","i"));
-  assert(all(row).some(n=>n.textContent===o.raw_award_reference),"literal raw Award ref; canonical ID is separate");
+  const row=rows[i];assert.equal(row.tag,"li");
+  assert.equal(row.children.length,e.id==="printDossier"?5:6);
+  const raw=row.children.slice(0,5);
+  assert.deepEqual(raw.map(n=>n.tag),["strong","p","p","p","p"]);
+  assert.deepEqual(raw.map(n=>n.textContent),[
+   "Edition "+o.source_release+" · Logical CSV data row "+o.source_record_number+" (header excluded)",
+   "Source SHA-256: "+o.source_sha256,"Raw Award Reference No.:",o.raw_award_reference,
+   "Imported observation: "+(o.observed_at===null?"not recorded":o.observed_at)
+  ],"all five original anchors; the raw Award reference is never canonicalized");
+  if(e.id!=="printDossier")assert(cls(row.children[5],"award-line-budget-source-locator"));
+  else assert(!forbidden(row));
  }
 }
 function neutral(w){
