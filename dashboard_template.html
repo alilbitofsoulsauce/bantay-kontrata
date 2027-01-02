@@ -754,6 +754,9 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
   .evidence-shortcuts{display:flex;flex-wrap:wrap;gap:7px}
   .evidence-shortcuts .minor{min-height:42px;padding-inline:5px;border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:.18em}
   .evidence-shortcuts .minor:hover,.evidence-shortcuts .minor:focus-visible{border-color:currentColor}
+  .evidence-shortcuts .source-comparisons-jump{display:inline-flex;align-items:center}
+  #preparedCaseEmpty{color:var(--muted);font-size:.86rem;border-top:1px solid var(--line);padding:8px 0 0}
+  #sourceComparisons{margin-top:20px;border-top:1px solid var(--line);padding-top:12px;scroll-margin-top:70px}
   .queue-recovery{min-height:42px;margin-top:6px}
   .review-queue .case-button{scroll-margin-block:58px 18px}
 }
@@ -796,11 +799,21 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
 <section id="evidence" role="tabpanel" aria-labelledby="evidence-tab">
   <section class="evidence-top" aria-labelledby="evidenceTitle">
     <h2 id="evidenceTitle">Case Workspace</h2>
-    <div class="evidence-shortcuts" role="group" aria-label="Find a record">
+    <div class="evidence-shortcuts" role="group" aria-label="Workspace shortcuts">
       <button id="shortcutTender" class="minor" type="button">Find a tender</button>
       <button id="shortcutAward" class="minor" type="button">Find an award</button>
+      <a class="minor source-comparisons-jump" href="#sourceComparisons">Source comparisons</a>
     </div>
   </section>
+  <p id="preparedCaseEmpty" hidden>No prepared case files in this snapshot. Source comparisons and the Award and Tender queues are separate. Queue scores do not substitute for source-backed assessment.</p>
+  <div class="evidence-layout" id="preparedCaseLayout">
+    <section class="card evidence-queue" aria-labelledby="evidenceQueueTitle">
+      <h3 id="evidenceQueueTitle">Prepared cases</h3>
+      <div id="evidenceQueue"></div>
+    </section>
+    <section class="card" id="evidenceCase" aria-label="Selected evidence case"></section>
+  </div>
+  <h3 id="sourceComparisons" class="source-comparisons-heading" tabindex="-1">Source comparisons</h3>
   <details class="brief-details" id="sourceAuditIndex" hidden>
     <summary>Source audit case index</summary>
     <p class="small">Choose a record once to open its source comparisons. Two questions about one record are not two reviewed cases, independent corroboration or verified findings. This list is ordered by record type and reference, not risk. Missing reports or leads do not clear a record.</p>
@@ -1013,13 +1026,6 @@ footer{border-top:1px solid var(--line);background:#fff;padding:14px 0 17px}
     </div>
     <div id="sourceAmountSyntaxAuditDetail"></div>
   </details>
-  <div class="evidence-layout">
-    <section class="card evidence-queue" aria-labelledby="evidenceQueueTitle">
-      <h3 id="evidenceQueueTitle">Prepared cases</h3>
-      <div id="evidenceQueue"></div>
-    </section>
-    <section class="card" id="evidenceCase" aria-label="Selected evidence case"></section>
-  </div>
 </section>
 
 <!-- AWARD REVIEW QUEUE -->
@@ -3155,8 +3161,14 @@ function initializeEvidenceWorkspace() {
   }
   if (selectedEvidence) drawEvidenceReport(casePanel, selectedEvidence);
   else {
-    queue.append(node("p", "No curated evidence packets in this snapshot."));
-    casePanel.append(node("h3", "Evidence unavailable"), node("p", "The separate award and tender queues still show the historical snapshot. They do not substitute for a source-backed evidence assessment."));
+    const layout = id("preparedCaseLayout"), empty = id("preparedCaseEmpty");
+    if (layout && empty) {
+      layout.hidden = true;
+      empty.hidden = false;
+    } else {
+      queue.append(node("p", "No curated evidence packets in this snapshot."));
+      casePanel.append(node("h3", "Evidence unavailable"), node("p", "The separate award and tender queues still show the historical snapshot. They do not substitute for a source-backed evidence assessment."));
+    }
   }
 }
 
